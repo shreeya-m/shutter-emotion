@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Behavior controller: Shutter responds to the human's affect with one of 9 scripted behaviors.
+Behavior controller: Shutter responds to the human's affect with one of 9 pre-scripted behaviors.
 For the milestone, Shutter mirrors the human's affect.
 
-Subscribes: /affect/visual, /affect/audio, /joint_states
-Publishes:  /joint_group_controller/commands
+Subscribes to: /affect/visual, /affect/audio, /joint_states
+Publishes to: /joint_group_controller/commands, /gaze/expression_index
 """
 
 import math
@@ -19,93 +19,123 @@ from std_msgs.msg import Float64MultiArray
 
 from affect_interfaces.msg import AffectScore
 
-RATE_HZ = 20.0      # control loop rate
-DEADBAND = 0.33     # |x| < DEADBAND -> 0, otherwise sign(x)
+# global constants -------------------------------------------
+RATE_HZ = 20.0  # to be tuned
+DEADBAND = 0.33
 
-#how heavily to weigh audio versus visual input when both are detected
-# Final performance accuracies of each node's model may influence this
+# how heavily to weigh audio versus visual input when both are detected
+# Final performance accuracies of each node's model should influence this
 W_AUDIO = 0.75
 W_VISUAL = 0.25
 
-# Shutter's joints, from the URDF (shutter_description/urdf/third_party/widowx-nogripper.v.2.0.urdf.xacro)
-#   joint_1: base yaw        (+ turns left)
-#   joint_2: shoulder pitch  (+ leans forward)
-#   joint_3: elbow pitch     (+ raises the forearm)
-#   joint_4: head pitch      (+ looks up)
+# Shutter's joints, from the URDF
+#   joint_1: base yaw
+#   joint_2: shoulder pitch
+#   joint_3: elbow pitch
+#   joint_4: head pitch
 JOINT_NAMES = ['joint_1', 'joint_2', 'joint_3', 'joint_4']
 VELOCITY_LIMITS = np.array([0.785, 1.571, 1.571, 1.571])  # rad/s
 MAX_STEP = 0.9 * VELOCITY_LIMITS / RATE_HZ                # max rad change per tick -> no jerks
 
 # ───────── 9 SCRIPTED RESPONSES ─────────
-# valence -> base POSTURE, arousal -> MOTION (size and speed of the movement)
-#                       joint_1 joint_2 joint_3 joint_4
-POSTURE = {-1: np.array([-0.7, -0.7, -1.0, -0.8]),    # slumped, head down (gaze ~63° below level), shyly turn away
-            0: np.array([0.0, -1.0, -0.8, -0.2]),    # neutral, level gaze
-            1: np.array([0.0, -0.25, 0.8, -0.8])}    # upright, head up (gaze ~14° above level)
-
-#           (amplitude rad, frequency Hz)
-MOTION = {-1: (0.08, 0.12),     # nearly still, slow "breathing"
-           0: (0.20, 0.25),     # gentle idle sway
-           1: (0.35, 0.60)}     # energetic bobbing
-
-# How much each joint moves (amplitude * MOTION_MASK = per-joint amplitude): base sway, elbow bob, head nod
-MOTION_MASK = np.array([0.5, 0.0, 0.4, 0.6])
-
-# (1, 1) dance: joint positions to visit, one per beat, looped
-DANCE_BEAT_SEC = 1.7
-DANCE_KEYFRAMES = np.array([
+# 1. Neutral (0,0)
+NEUTRAL_BEAT_SEC = 2.3
+NEUTRAL_KEYFRAMES = np.array([
+    [0.0, -1.11, -0.72, -0.2],      # neutral valence posture
+    [0.0, -1.11, -0.7, -0.11],
+])
+# 2. Sleepy (0,-1)
+SLEEPY_BEAT_SEC = 1.7
+SLEEPY_KEYFRAMES = np.array([
+    [0.0, -1.0, -0.8, -0.2],
+    [0.0, -1.06, -0.8, -0.51],
+    [0.0, -0.81, -0.54, -0.84],
+])
+# 3. Depressed (-1,-1)
+DEPRESSED_BEAT_SEC = 2.9
+DEPRESSED_KEYFRAMES = np.array([
     #  joint_1 joint_2 joint_3 joint_4
-    [0.0, -0.25, 0.8, -0.8],      # stretch up tall
-    [-0.7, -0.7, -0.7, 0.6],      # face right, squat
-    [0.0, -0.25, 0.8, -0.8],      # stretch up tall
-    [0.7, -0.7, -0.7, 0.6],      # face left, squat
+    [-0.7, -0.87, -0.77, -0.78],
+    [-0.85, -0.87, -0.7, -1.11],
+    [-0.37, -0.87, -0.714, -1.045],
+])
+# 4. Sad (-1,0)
+SAD_BEAT_SEC = 1.7
+SAD_KEYFRAMES = np.array([
+    [-0.49, -0.89, -0.54, -0.8],
+    [-0.65, -0.89, -0.54, -0.8],
+    [-0.24, -0.78, -0.45, -0.85],
+    [-0.24, -0.78, -0.33, -0.85],
+    [-0.24, -0.57, -0.49, -0.67],
+])
+# 5. Scared (-1,+1)
+SCARED_BEAT_SEC = 2.6
+SCARED_KEYFRAMES = np.array([
+    [0.0, -0.99, 0.26, -0.8],
+    [0.0, -1.21, -0.68, -0.03],
+    [0.0, -0.99, 0.26, -0.8],
+])
+# 6. Alert (0,+1)
+ALERT_BEAT_SEC = 1.1
+ALERT_KEYFRAMES = np.array([
+    [0.0, -0.25, 0.8, -0.8],
+    [0.51, -0.25, 0.8, -0.8],
+    [-0.51, -0.25, 0.8, -0.8],
+    [0.0, -0.25, 0.8, -0.8],
+])
+# 7. Calm (+1,-1)
+CALM_BEAT_SEC = 2.7
+CALM_KEYFRAMES = np.array([
+    [0.0, -0.85, -0.58, -0.01],
+    [0.03, -1.01, -0.34, -0.34],
+    [0.0, -0.85, -0.58, -0.01],
+])
+# 8. Content (+1,0)
+CONTENT_BEAT_SEC = 1.6
+CONTENT_KEYFRAMES = np.array([
+    [-0.005, -0.23, 0.73, -0.41],
+    [-0.005, -0.23, 0.73, -1.06],
+])
+# 9. Excited (+1,+1)
+EXCITED_BEAT_SEC = 1.7
+EXCITED_KEYFRAMES = np.array([
+    [0.0, -0.26, 0.47, -0.41],
+    [-0.7, -0.7, -0.7, 0.6],
+    [0.0, -0.26, 0.47, -0.41],
+    [0.7, -0.7, -0.7, 0.6],
 ])
 
+# (seconds per beat, [poses])
+RESPONSES = {
+    (0, 0):   (NEUTRAL_BEAT_SEC, NEUTRAL_KEYFRAMES),         # neutral
+    (0, -1):  (SLEEPY_BEAT_SEC, SLEEPY_KEYFRAMES),          # sleepy
+    (-1, -1): (DEPRESSED_BEAT_SEC, DEPRESSED_KEYFRAMES),    # depressed
+    (-1, 0):  (SAD_BEAT_SEC, SAD_KEYFRAMES),                # sad
+    (-1, 1):  (SCARED_BEAT_SEC, SCARED_KEYFRAMES),          # scared
+    (0, 1):   (ALERT_BEAT_SEC, ALERT_KEYFRAMES),            # alert
+    (1, -1):  (CALM_BEAT_SEC, CALM_KEYFRAMES),              # calm
+    (1, 0):   (CONTENT_BEAT_SEC, CONTENT_KEYFRAMES),        # content
+    (1, 1):   (EXCITED_BEAT_SEC, EXCITED_KEYFRAMES),        # excited
+}
 
 def response(valence, arousal, t):
-    """
-    Joint positions for one of the 9 scripted behaviors
-    :param valence: -1, 0 or 1 (chooses the posture)
-    :param arousal: -1, 0 or 1 (chooses the motion)
-    :param t: seconds since this behavior started
-    :return: joint positions (rad) for joint_1 to joint_4
-    """
-    if (valence, arousal) == (1, 1):
-        return dance(t)  # special case: happy + excited
-    amplitude, frequency = MOTION[arousal]
-    return POSTURE[valence] + amplitude * math.sin(2 * math.pi * frequency * t) * MOTION_MASK
-
-
-def dance(t):
-    """
-    Short looping dance: moves from one keyframe to the next on every beat
-    :param t: seconds since the dance started
-    :return: joint positions (rad) for joint_1 to joint_4
-    """
-    beat = t / DANCE_BEAT_SEC
-    i = int(beat) % len(DANCE_KEYFRAMES)
-    start = DANCE_KEYFRAMES[i]
-    end = DANCE_KEYFRAMES[(i + 1) % len(DANCE_KEYFRAMES)]
-    # ease in and out (0 -> 1), so the robot slows down at every keyframe
-    progress = 0.5 - 0.5 * math.cos(math.pi * (beat % 1.0))
+    beat_sec, poses = RESPONSES[(valence, arousal)]
+    beat = t / beat_sec
+    i = int(beat) % len(poses)
+    start, end = poses[i], poses[(i + 1) % len(poses)]
+    progress = 0.5 - 0.5 * math.cos(math.pi * (beat % 1.0))  # ease in/out
     return start + (end - start) * progress
-
 
 def discretize(x):
     """
-    :param x: continuous affect value in [-1, 1]
-    :return: -1, 0 or 1
+    Discretize continuous valence and affect scores [-1, +1]
+    into {-1, 0, +1}
     """
     if abs(x) < DEADBAND:
         return 0
     return 1 if x > 0 else -1
 
-
 class BehaviorControllerNode(Node):
-    """
-    Turns the human's affect into joint commands for Shutter
-    """
-
     def __init__(self):
         super().__init__('behavior_controller')
 
@@ -117,6 +147,7 @@ class BehaviorControllerNode(Node):
         self.behavior_start = None      # time when the current behavior started
 
         self.cmd_pub = self.create_publisher(Float64MultiArray, '/joint_group_controller/commands', 10)
+        self.expression_pub = self.create_publisher(String, '/gaze/expression_index', 10)
         self.create_subscription(AffectScore, '/affect/visual', self.visual_callback, 10)
         self.create_subscription(AffectScore, '/affect/audio', self.audio_callback, 10)
         self.create_subscription(JointState, '/joint_states', self.joint_state_callback, 10)
@@ -148,7 +179,6 @@ class BehaviorControllerNode(Node):
             self.get_logger().info('Waiting for /joint_states...', throttle_duration_sec=5.0)
             rclpy.spin_once(self, timeout_sec=0.5)
 
-        # Start from where the arm actually is, so that the first command does not jump
         self.q = self.joint_positions.copy()
         self.create_timer(1.0 / RATE_HZ, self.control_loop)
         self.get_logger().info('Behavior controller started')
