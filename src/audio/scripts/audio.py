@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -69,6 +70,9 @@ class AudioCNN(nn.Module):
 
         return emotion, valence, arousal
 
+def get_checkpoint_path() -> str:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.abspath(os.path.join(script_dir, "..", "model", "audio_cnn_model.pth"))
 
 class AudioNode(Node):
 
@@ -79,7 +83,8 @@ class AudioNode(Node):
         
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model = AudioCNN().to(self.device)
-        self.model.load_state_dict(torch.load("**/model/audio_cnn.pth", map_location=self.device))
+        checkpoint = get_checkpoint_path()
+        self.model.load_state_dict(torch.load(checkpoint, map_location=self.device))
         self.model.eval()  
 
         self.sample_rate = 16000
