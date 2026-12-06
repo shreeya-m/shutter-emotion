@@ -18,7 +18,11 @@ How `behavior_controller` turns input into motion:
 - **Discretizing:** each of valence and arousal becomes -1, 0 or 1. Values with |x| < 0.33 count as 0.
 - **Behavior:** the robot plays the behavior for that state (valence sets the posture, arousal sets the motion):
 
-| | arousal -1 (still, slow breathing) | arousal 0 (gentle sway) | arousal +1 (energetic bobbing) |
+| | arousal -1 (still, slow breathing) | arousal 0 (gentle sway) | arousal +1 (energetic bobbing) |face_arg = DeclareLaunchArgument(
+    #     'face',
+    #     default_value='true',
+    #     description="Render Shutter's face onto the head screen."
+    # )
 |---|---|---|---|
 | **valence +1** (upright, head up) | (1,-1) | (1,0) | **(1,1) looping dance** |
 | **valence 0** (neutral) | (0,-1) | (0,0) | (0,1) |
@@ -55,6 +59,25 @@ states, holding each for 5 s, in this order:
 Launch arguments:
 - `rviz:=false` runs without RViz.
 - `fake_affect:=false` is for when the real perception nodes are publishing.
+
+## Interaction
+
+`behavior_controller` now sends its joint goals to MoveIt Servo (`/servo/joint_command`),
+like in assignment 2.
+
+```bash
+ros2 launch shutter_emotion interaction.launch.py #mock hardware
+ros2 launch shutter_emotion interaction.launch.py hardware:=real   # Shutter
+```
+
+`bringup.launch.py` starts Shutter, RViz, `wait_for_controllers` and then Servo.
+`interaction.launch.py` adds `fake_affect` and `behavior_controller`.
+
+Once Servo has started, nudge the arm once:
+
+```bash
+ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}"
+```
 
 ## Change the fake state (while running)
 
