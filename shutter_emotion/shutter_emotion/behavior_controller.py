@@ -3,8 +3,8 @@
 Behavior controller: Shutter responds to the human's affect with one of 9 pre-scripted behaviors.
 For the milestone, Shutter mirrors the human's affect.
 
-Subscribes to: /affect/visual, /affect/audio, /joint_states
-Publishes to: /joint_group_controller/commands, /gaze/expression_index
+Subscribes to: /emotion_visual, /emotion_audio
+Publishes to: /servo/joint_command (through ServoJointClient), /gaze/expression_index
 """
 
 import math
@@ -13,11 +13,10 @@ import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from controller_manager_msgs.srv import ListControllers, SwitchController
-from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64MultiArray
+from std_msgs.msg import String
 
 from affect_interfaces.msg import AffectScore, AudioScore, VisualScore
+from shutter_emotion.servo_joint_client import ServoJointClient
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned
@@ -40,9 +39,6 @@ W_VISUAL_AROUSAL = None  # TODO: tune this weight
 #   joint_2: shoulder pitch
 #   joint_3: elbow pitch
 #   joint_4: head pitch
-JOINT_NAMES = ['joint_1', 'joint_2', 'joint_3', 'joint_4']
-VELOCITY_LIMITS = np.array([0.785, 1.571, 1.571, 1.571])  # rad/s
-MAX_STEP = 0.9 * VELOCITY_LIMITS / RATE_HZ                # max rad change per tick -> no jerks
 
 # ───────── 9 SCRIPTED RESPONSES ─────────
 # 1. Neutral (0,0)
@@ -114,7 +110,7 @@ EXCITED_KEYFRAMES = np.array([
 
 # (seconds per beat, [poses])
 RESPONSES = {
-    (0, 0):   (NEUTRAL_BEAT_SEC, NEUTRAL_KEYFRAMES),         # neutral
+    (0, 0):   (NEUTRAL_BEAT_SEC, NEUTRAL_KEYFRAMES),        # neutral
     (0, -1):  (SLEEPY_BEAT_SEC, SLEEPY_KEYFRAMES),          # sleepy
     (-1, -1): (DEPRESSED_BEAT_SEC, DEPRESSED_KEYFRAMES),    # depressed
     (-1, 0):  (SAD_BEAT_SEC, SAD_KEYFRAMES),                # sad
@@ -148,16 +144,16 @@ class BehaviorControllerNode(Node):
 
         self.visual = None              # latest visual AffectScore
         self.audio = None               # latest audio AffectScore
-        self.joint_positions = None     # latest measured joint positions
-        self.q = None                   # latest commanded joint positions
         self.state = None               # (valence, arousal) the robot is responding to
         self.behavior_start = None      # time when the current behavior started
 
-        self.cmd_pub = self.create_publisher(Float64MultiArray, '/joint_group_controller/commands', 10)
+        self.joint_client = ServoJointClient(self)
         self.expression_pub = self.create_publisher(String, '/gaze/expression_index', 10)
         self.create_subscription(VisualScore, '/emotion_visual', self.visual_callback, 10)
         self.create_subscription(AudioScore, '/emotion_audio', self.audio_callback, 10)
-        self.create_subscription(JointState, '/joint_states', self.joint_state_callback, 10)
+
+        self.create_timer(1.0 / RATE_HZ, self.control_loop)
+        self.get_logger().info('Behavior controller started')
 
     def now(self):
         """
@@ -166,79 +162,10 @@ class BehaviorControllerNode(Node):
         return self.get_clock().now().nanoseconds / 1e9
 
     def visual_callback(self, msg):
-    (1, 1):   (EXCITED_BEAT_SEC, EXCITED_KEYFRAMES),        # excited
-}
-
-def response(valence, arousal, t):
-    beat_sec, poses = RESPONSES[(valence, arousal)]
-    beat = t / beat_sec
-    i = int(beat) % len(poses)
-    start, end = poses[i], poses[(i + 1) % len(poses)]
-    progress = 0.5 - 0.5 * math.cos(math.pi * (beat % 1.0))  # ease in/out
-    return start + (end - start) * progress
-
-def discretize(x):
-    """
-    Discretize continuous valence and affect scores [-1, +1]
-    into {-1, 0, +1}
-    """
         self.visual = msg
 
     def audio_callback(self, msg):
         self.audio = msg
-
-    def joint_state_callback(self, msg):
-        positions = dict(zip(msg.name, msg.position))
-        if all(name in positions for name in JOINT_NAMES):
-            self.joint_positions = np.array([positions[name] for name in JOINT_NAMES])
-
-    def start(self):
-        """
-        Switch to the joint_group_controller, wait for the arm's position, then start the control loop
-        """
-        self.activate_joint_group_controller()
-        self.joint_positions = None  # wait for a /joint_states message sent after the switch
-        while rclpy.ok() and self.joint_positions is None:
-            self.get_logger().info('Waiting for /joint_states...', throttle_duration_sec=5.0)
-            rclpy.spin_once(self, timeout_sec=0.5)
-
-        self.q = self.joint_positions.copy()
-        self.create_timer(1.0 / RATE_HZ, self.control_loop)
-        self.get_logger().info('Behavior controller started')
-
-    def activate_joint_group_controller(self):
-        """
-        Switch from the follow_trajectory_controller (active after Shutter's bringup) to the
-        joint_group_controller, which accepts a stream of joint positions
-        """
-        list_client = self.create_client(ListControllers, '/controller_manager/list_controllers')
-        switch_client = self.create_client(SwitchController, '/controller_manager/switch_controller')
-        list_client.wait_for_service()
-        switch_client.wait_for_service()
-
-        while rclpy.ok():
-            future = list_client.call_async(ListControllers.Request())
-            rclpy.spin_until_future_complete(self, future)
-            states = {c.name: c.state for c in future.result().controller}
-
-            if states.get('joint_group_controller') == 'active':
-                return
-
-            # Switch once Shutter's bringup has finished spawning both controllers
-            if states.get('joint_group_controller') == 'inactive' and \
-                    states.get('follow_trajectory_controller') == 'active':
-                request = SwitchController.Request()
-                request.activate_controllers = ['joint_group_controller']
-                request.deactivate_controllers = ['follow_trajectory_controller']
-                request.strictness = SwitchController.Request.STRICT
-                future = switch_client.call_async(request)
-                rclpy.spin_until_future_complete(self, future)
-                if future.result().ok:
-                    self.get_logger().info('Switched to the joint_group_controller')
-                    return
-
-            self.get_logger().info('Waiting for the controllers...', throttle_duration_sec=5.0)
-            rclpy.spin_once(self, timeout_sec=0.5)
 
     def control_loop(self):
         """
@@ -253,8 +180,7 @@ def discretize(x):
 
         # Mirror the human: the robot plays the behavior for the human's own state
         q_target = response(*state, self.now() - self.behavior_start)
-        self.q = self.q + np.clip(q_target - self.q, -MAX_STEP, MAX_STEP)
-        self.cmd_pub.publish(Float64MultiArray(data=self.q.tolist()))
+        self.joint_client.send_joint_goal(q_target)
 
     def fuse(self):
         """
@@ -277,7 +203,6 @@ def main(args=None):
     rclpy.init(args=args)
     node = BehaviorControllerNode()
     try:
-        node.start()
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
