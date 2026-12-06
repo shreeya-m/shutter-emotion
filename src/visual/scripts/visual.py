@@ -11,7 +11,6 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from cv_bridge import CvBridge
 from sensor_msgs.msg import Image
-
 from affect_interfaces.msg import VisualScore
 
 
