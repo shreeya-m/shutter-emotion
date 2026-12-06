@@ -13,6 +13,7 @@ from cv_bridge import CvBridge
 from sensor_msgs.msg import Image
 from emotion_interfaces.msg import VisualScore
 from facenet_pytorch import MTCNN
+from PIL import Image as PILImage
 
 
 class ResNet50OMGVisualVA(nn.Module):
