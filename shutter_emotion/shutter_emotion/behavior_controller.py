@@ -17,7 +17,7 @@ from controller_manager_msgs.srv import ListControllers, SwitchController
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float64MultiArray
 
-from affect_interfaces.msg import AffectScore
+from affect_interfaces.msg import AffectScore, AudioScore, VisualScore
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned
@@ -27,6 +27,13 @@ DEADBAND = 0.33
 # Final performance accuracies of each node's model should influence this
 W_AUDIO = 0.75
 W_VISUAL = 0.25
+
+# Based on Uma's findings that the audio's arousal score is more accurate.
+W_AUDIO_VALENCE = None  # TODO: tune this weight
+W_AUDIO_AROUSAL = None  # TODO: tune this weight
+
+W_VISUAL_VALENCE = None  # TODO: tune this weight
+W_VISUAL_AROUSAL = None  # TODO: tune this weight
 
 # Shutter's joints, from the URDF
 #   joint_1: base yaw
@@ -148,8 +155,8 @@ class BehaviorControllerNode(Node):
 
         self.cmd_pub = self.create_publisher(Float64MultiArray, '/joint_group_controller/commands', 10)
         self.expression_pub = self.create_publisher(String, '/gaze/expression_index', 10)
-        self.create_subscription(AffectScore, '/affect/visual', self.visual_callback, 10)
-        self.create_subscription(AffectScore, '/affect/audio', self.audio_callback, 10)
+        self.create_subscription(VisualScore, '/emotion_visual', self.visual_callback, 10)
+        self.create_subscription(AudioScore, '/emotion_audio', self.audio_callback, 10)
         self.create_subscription(JointState, '/joint_states', self.joint_state_callback, 10)
 
     def now(self):
@@ -159,6 +166,22 @@ class BehaviorControllerNode(Node):
         return self.get_clock().now().nanoseconds / 1e9
 
     def visual_callback(self, msg):
+    (1, 1):   (EXCITED_BEAT_SEC, EXCITED_KEYFRAMES),        # excited
+}
+
+def response(valence, arousal, t):
+    beat_sec, poses = RESPONSES[(valence, arousal)]
+    beat = t / beat_sec
+    i = int(beat) % len(poses)
+    start, end = poses[i], poses[(i + 1) % len(poses)]
+    progress = 0.5 - 0.5 * math.cos(math.pi * (beat % 1.0))  # ease in/out
+    return start + (end - start) * progress
+
+def discretize(x):
+    """
+    Discretize continuous valence and affect scores [-1, +1]
+    into {-1, 0, +1}
+    """
         self.visual = msg
 
     def audio_callback(self, msg):
