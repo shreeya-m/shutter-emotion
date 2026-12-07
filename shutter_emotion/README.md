@@ -1,4 +1,13 @@
 # shutter_emotion
+REMAINING TASKS
+- Currently, Shutter responds to one emotion by moving around, causing the RealSense camera to 
+move around with it, losing sight of the human. Audio and visual messages also continuously 
+get published to topics regardless of the presence of audio and visual input. This requires 
+a solution that limits the amount of input that is translated into robot action. Each input should 
+be frozen such that the robot has time to perform its behavior for at least 5 seconds then returns 
+to neutral position to capture the next audio and visual input.
+- We may also need to adjust the deadband. It is difficult to express extreme affects.
+
 
 Shutter responds a human's affect with 9 pre scripted behaviors.
 
@@ -37,9 +46,29 @@ Perception dependencies:
 - `sounddevice`
 - `torch`
 
+## Simulation
+```bash
+ros2 launch shutter_emotion interaction.launch.py
+ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}" #nudge
+```
+
 ## Launch
 
 ```bash
+# perception nodes
+ros2 launch realsense2_camera rs_launch.py
+
+ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=baseline legacy_mx_servos:=true
+
+ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}"
+
+ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
+
+ros2 topic hz /camera/camera/color/image_raw   # camera is publishing
+ros2 topic echo /emotion_visual                # face_detected should be true when you're in view
+ros2 topic echo /emotion_audio                 # audio_detected: true, values change when you talk
+
+
 # switch to trajectory controller
 ros2 control switch_controllers --deactivate joint_group_controller --activate follow_trajectory_controller
 
@@ -53,6 +82,8 @@ ros2 launch shutter_servo shutter_servo.launch.py
 ros2 launch shutter_bringup shutter_with_face.launch.py robot_version:=2.0 legacy_mx_servos:=true face_screen:=HDMI-1
 
 ros2 run shutter_emotion behavior_controller --ros-args -p behavior:=neutral
+
+ros2 param set /behavior_controller behavior <name>
 ```
 
 Don't run this alongside another Shutter bringup (such as the MuJoCo sim) on the same
