@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Fake perception: publishes AffectScore on /affect/visual and /affect/audio, so that the
+Fake affect node for development, testing, and calibration purposes.
+Publishes AffectScore on /affect/visual and /affect/audio, so that the
 behavior controller can be tested before the real perception nodes are ready.
 
 Parameters (can be changed while running with `ros2 param set /fake_affect <name> <value>`):
@@ -17,13 +18,11 @@ from rclpy.node import Node
 
 from affect_interfaces.msg import AffectScore
 
+# neutral -> sleepy -> depressed -> sad -> scared -> alert -> calm -> content -> excited
 CYCLE = [(0, 0), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, -1), (1, 0), (1, 1)]
-MAGNITUDE = 0.8     # published value = MAGNITUDE * state
 RATE_HZ = 10.0      # publish rate
 
-
 class FakeAffectNode(Node):
-
     def __init__(self):
         super().__init__('fake_affect')
 
@@ -41,13 +40,13 @@ class FakeAffectNode(Node):
 
     def now(self):
         """
-        :return: current ROS time in seconds
+        @return current ROS time in seconds
         """
         return self.get_clock().now().nanoseconds / 1e9
 
     def current_state(self):
         """
-        :return: the (valence, arousal) state to publish
+        @return the (valence, arousal) state to publish
         """
         if self.get_parameter('mode').value == 'fixed':
             return self.get_parameter('valence').value, self.get_parameter('arousal').value
@@ -61,15 +60,15 @@ class FakeAffectNode(Node):
         valence, arousal = self.current_state()
         msg = AffectScore()
         msg.detected = True
-        msg.valence = MAGNITUDE * valence
-        msg.arousal = MAGNITUDE * arousal
+        msg.valence = valence
+        msg.arousal =  arousal
+
         self.visual_pub.publish(msg)
         self.audio_pub.publish(msg)
 
         if (valence, arousal) != self.last_state:
             self.last_state = (valence, arousal)
             self.get_logger().info('Fake state -> (valence={:+d}, arousal={:+d})'.format(valence, arousal))
-
 
 def main(args=None):
     rclpy.init(args=args)

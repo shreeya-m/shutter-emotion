@@ -24,6 +24,7 @@ setup(
         'console_scripts': [
             'fake_affect = shutter_emotion.fake_affect:main',
             'behavior_controller = shutter_emotion.behavior_controller:main',
+            'wait_for_controllers = shutter_emotion.wait_for_controllers:main',
         ],
     },
 )
