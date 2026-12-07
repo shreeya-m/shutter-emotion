@@ -15,40 +15,37 @@ from affect_interfaces.msg import VisualScore
 from facenet_pytorch import MTCNN
 from PIL import Image as PILImage
 
-
 class ResNet50OMGVisualVA(nn.Module):
     def __init__(self, dropout=0.45):
         super().__init__()
         self.backbone = models.resnet50(weights=None)
         in_features = self.backbone.fc.in_features
         self.backbone.fc = nn.Identity()
-        self.va_head = nn.Sequential(
-            nn.Dropout(p=dropout),
+        self.va_head = nn.Sequential(nn.Dropout(p=dropout),
             nn.Linear(in_features, 256),
             nn.GELU(),
             nn.Dropout(p=dropout * 0.7),
             nn.Linear(256, 2),
-            nn.Tanh(),
-        )
+            nn.Tanh(),)
     def forward(self, x):
         return self.va_head(self.backbone(x))
 
-
-def get_checkpoint_path() -> str:
+def get_checkpoint_path():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     return os.path.abspath(os.path.join(script_dir, "..", "model", "resnet50_omg_visual_va_polarity_balanced.pth"))
-
 
 class VisualNode(Node):
     def __init__(self):
         super().__init__("visual")
         default_ckpt = get_checkpoint_path()
         #camera topic needs to change with shutter, instead of /camer/camera/color/image_raw, should be wahtever the topic is for the shutter camera
+        # shutter camera = same topic, no need to chnage!!
         self.declare_parameter("camera_topic", "/camera/camera/color/image_raw")
         self.declare_parameter("output_topic", "/affect/visual")
         # currently using affect/visual topic, katie has different topic in behavior_cloning? 
         self.declare_parameter("debug_topic", "/face/debug_image")
         self.declare_parameter("window_sec", 2.0)
+        # change hz?
         self.declare_parameter("publish_hz", 10.0)
         self.declare_parameter("model_path", default_ckpt)
         #adding biased parameters for valence and arousal because ranges differ form OMG emotion to the actual audio ranges, this is to normalize the output for preference learning.
@@ -57,6 +54,7 @@ class VisualNode(Node):
         # self.declare_parameter("arousal_bias", -0.42)
         # self.declare_parameter("valence_gain", 2.2)
         # self.declare_parameter("arousal_gain", 1.5)
+        # currently working well, might need change though
         self.declare_parameter("valence_bias", -0.10)
         self.declare_parameter("arousal_bias", -0.26)
         self.declare_parameter("valence_gain", 3.2)
@@ -72,9 +70,7 @@ class VisualNode(Node):
         self.v_gain = float(self.get_parameter("valence_gain").value)
         self.a_gain = float(self.get_parameter("arousal_gain").value)
         print(f"checkpoint exists {os.path.exists(ckpt_path)} ({ckpt_path})")
-        if not os.path.exists(ckpt_path):
-            raise FileNotFoundError(f"missing: {ckpt_path}")
-        self.device = torch.device("cpu")
+        self.device = torch.device("cpu") #using cpu right now because cuda errored
         self.model = ResNet50OMGVisualVA(dropout=0.45).to(self.device)
         state = torch.load(ckpt_path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(state, strict=True)
@@ -91,11 +87,11 @@ class VisualNode(Node):
         self.debug_pub = self.create_publisher(Image, debug_topic, 10)
         self.sub = self.create_subscription(Image, cam_topic, self.image_callback, qos_profile_sensor_data)
         self.timer = self.create_timer(1.0 / publish_hz, self.publish_emotion)
-        print(f"visual node ready from {cam_topic} to {out_topic}")
+        print(f"visual ready from {cam_topic} to {out_topic}")
         self._got_first_frame = False
         self._pub_count = 0
 
-    def _stamp_to_sec(self, msg: Image) -> float:
+    def _stamp_to_sec(self, msg): #msg is an image
         stamp = msg.header.stamp
         if stamp.sec == 0 and stamp.nanosec == 0:
             return self.get_clock().now().nanoseconds * 1e-9
@@ -113,7 +109,6 @@ class VisualNode(Node):
             return None
         areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
         x1, y1, x2, y2 = boxes[int(np.argmax(areas))]
-        
         w, h= x2 - x1, y2 - y1 #lots of cropping
         x1 = max(0, int(x1 - 0.12 * w))
         y1 = max(0, int(y1 - 0.15 * h))
@@ -131,7 +126,6 @@ class VisualNode(Node):
         frame_bgr = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
         frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         box = self.find_face_box(frame_rgb)
-
         if box is None :# no face found, reset buffer
             self.face_present = False
             self.buffer.clear()
@@ -158,13 +152,21 @@ class VisualNode(Node):
         else:
             latest_t = self.buffer[-1][0]
             self._evict_old(latest_t)
+            # trying to get an even more accurate version...
+            # now = self.get_clock().now().nanoseconds * 1e-9
+            # self._evict_old(now)
             out.face_detected = True
             out.valence = round(float(np.clip(np.mean([x[1] for x in self.buffer]), -1.0, 1.0)), 4)
             out.arousal = round(float(np.clip(np.mean([x[2] for x in self.buffer]), -1.0, 1.0)), 4)
+        # the speed at which its printing out is capped here using % but use uncommented out version for true val
         self.pub.publish(out)
         self._pub_count += 1
-        if self._pub_count == 1 or self._pub_count % 20 == 0:
+        if self._pub_count == 1 or self._pub_count % 5 == 0:
             print(f"/affect/visual (#{self._pub_count}): face_detected={out.face_detected}, v={out.valence}, a={out.arousal}")
+        # self.pub.publish(out)
+        # self._pub_count += 1
+        # print(f"/affect/visual NEW (#{self._pub_count}): face_detected={out.face_detected}, v={out.valence}, a={out.arousal}")
+
 
 def main(args=None):
     rclpy.init(args=args)
@@ -176,6 +178,5 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
-
 if __name__ == "__main__":
     main()
