@@ -2,6 +2,8 @@
 """
 Behavior controller: Shutter responds to the human's affect with one of 9 pre-scripted behaviors.
 
+During demo: fuse -> discretize -> choose_response(s,w) -> play response
+
 Subscribes to: /emotion_visual, /emotion_audio
 Publishes to: /servo/joint_command (through ServoJointClient), /gaze/expression_index
 
