@@ -57,7 +57,6 @@ def generate_launch_description():
         executable='visual',
         name='visual',
         output='screen',
-        parameters=[{'output_topic': '/emotion_visual'}],
         condition=UnlessCondition(LaunchConfiguration('fake_affect'))
     )
 
