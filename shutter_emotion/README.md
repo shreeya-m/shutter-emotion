@@ -31,6 +31,12 @@ Each joint moves at most 90% of its URDF velocity limit, so transitions have no 
 Control starts once the `joint_group_controller` is active, from the measured `/joint_states`.
 The settings and the 9 behaviors are constants at the top of `behavior/behavior_controller.py`.
 
+## Setup
+Perception dependencies:
+- `facenet`
+- `sounddevice`
+- `torch`
+
 ## Launch
 
 ```bash
