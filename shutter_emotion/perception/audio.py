@@ -146,6 +146,7 @@ class AudioNode(Node):
         
     def publish_emotion(self):
             msg = AudioScore()
+            msg.audio_detected = True
             msg.valence = self.valence
             msg.arousal = self.arousal
             self.audio_pub.publish(msg)
