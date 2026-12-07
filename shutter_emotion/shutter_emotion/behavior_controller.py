@@ -41,13 +41,15 @@ W_VISUAL_AROUSAL = None  # TODO: tune this weight
 #   joint_4: head pitch
 
 # ───────── 9 SCRIPTED RESPONSES ─────────
-# 1. Neutral (0,0)
+# 1. Neutral (0,0):
+NEUTRAL_EXPRESSION = 'neutral'
 NEUTRAL_BEAT_SEC = 2.3
 NEUTRAL_KEYFRAMES = np.array([
     [0.0, -1.11, -0.72, -0.2],      # neutral valence posture
     [0.0, -1.11, -0.7, -0.11],
 ])
 # 2. Sleepy (0,-1)
+SLEEPY_EXRESSION = 'bored'
 SLEEPY_BEAT_SEC = 1.7
 SLEEPY_KEYFRAMES = np.array([
     [0.0, -1.0, -0.8, -0.2],
@@ -55,6 +57,7 @@ SLEEPY_KEYFRAMES = np.array([
     [0.0, -0.81, -0.54, -0.84],
 ])
 # 3. Depressed (-1,-1)
+DEPRESSED_EXPRESSION = 'sad'
 DEPRESSED_BEAT_SEC = 2.9
 DEPRESSED_KEYFRAMES = np.array([
     #  joint_1 joint_2 joint_3 joint_4
@@ -63,6 +66,7 @@ DEPRESSED_KEYFRAMES = np.array([
     [-0.37, -0.87, -0.714, -1.045],
 ])
 # 4. Sad (-1,0)
+SAD_EXPRESSION = 'sad'
 SAD_BEAT_SEC = 1.7
 SAD_KEYFRAMES = np.array([
     [-0.49, -0.89, -0.54, -0.8],
@@ -72,6 +76,7 @@ SAD_KEYFRAMES = np.array([
     [-0.24, -0.57, -0.49, -0.67],
 ])
 # 5. Scared (-1,+1)
+SCARED_EXPRESSION = 'surprised'
 SCARED_BEAT_SEC = 2.6
 SCARED_KEYFRAMES = np.array([
     [0.0, -0.99, 0.26, -0.8],
@@ -79,6 +84,7 @@ SCARED_KEYFRAMES = np.array([
     [0.0, -0.99, 0.26, -0.8],
 ])
 # 6. Alert (0,+1)
+ALERT_EXPRESSION = 'surprised'
 ALERT_BEAT_SEC = 1.1
 ALERT_KEYFRAMES = np.array([
     [0.0, -0.25, 0.8, -0.8],
@@ -87,6 +93,7 @@ ALERT_KEYFRAMES = np.array([
     [0.0, -0.25, 0.8, -0.8],
 ])
 # 7. Calm (+1,-1)
+CALM_EXPRESSION = 'happy'
 CALM_BEAT_SEC = 2.7
 CALM_KEYFRAMES = np.array([
     [0.0, -0.85, -0.58, -0.01],
@@ -94,12 +101,14 @@ CALM_KEYFRAMES = np.array([
     [0.0, -0.85, -0.58, -0.01],
 ])
 # 8. Content (+1,0)
+CONTENT_EXPRESSION = 'happy'
 CONTENT_BEAT_SEC = 1.6
 CONTENT_KEYFRAMES = np.array([
     [-0.005, -0.23, 0.73, -0.41],
     [-0.005, -0.23, 0.73, -1.06],
 ])
 # 9. Excited (+1,+1)
+EXCITED_EXPRESSION = 'happy2'
 EXCITED_BEAT_SEC = 1.7
 EXCITED_KEYFRAMES = np.array([
     [0.0, -0.26, 0.47, -0.41],

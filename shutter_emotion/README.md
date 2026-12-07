@@ -1,7 +1,6 @@
-# shutter_emotion: milestone (affect mirroring in RViz)
+# shutter_emotion
 
-Shutter mirrors a human's affect with 9 pre scripted behaviors. For now the human's
-affect comes from `fake_affect`.
+Shutter responds a human's affect with 9 pre scripted behaviors.
 
 ```
 fake_affect ─► /affect/visual, /affect/audio ─► behavior_controller
@@ -18,7 +17,7 @@ How `behavior_controller` turns input into motion:
 - **Discretizing:** each of valence and arousal becomes -1, 0 or 1. Values with |x| < 0.33 count as 0.
 - **Behavior:** the robot plays the behavior for that state (valence sets the posture, arousal sets the motion):
 
-| | arousal -1 (still, slow breathing) | arousal 0 (gentle sway) | arousal +1 (energetic bobbing) |face_arg = DeclareLaunchArgument(
+| | arousal -1 (still, slow breathing) | arousal 0 (gentle sway) | arousal +1 (energetic bobbing) |: milestone (affect mirroring in RViz)face_arg = DeclareLaunchArgument(
     #     'face',
     #     default_value='true',
     #     description="Render Shutter's face onto the head screen."
@@ -31,15 +30,6 @@ How `behavior_controller` turns input into motion:
 Each joint moves at most 90% of its URDF velocity limit, so transitions have no jumps.
 Control starts once the `joint_group_controller` is active, from the measured `/joint_states`.
 The settings and the 9 behaviors are constants at the top of `shutter_emotion/behavior_controller.py`.
-
-## Build
-
-```bash
-cd ~/ros2_ws
-source /opt/ros/jazzy/setup.bash
-colcon build --packages-select affect_interfaces shutter_emotion
-source install/setup.bash
-```
 
 ## Launch
 
@@ -98,3 +88,21 @@ source ~/ros2_ws/install/setup.bash
 ros2 bag record -o milestone_bag \
   /affect/visual /affect/audio /joint_group_controller/commands /joint_states
 ```
+
+## Notes on manipulating facial expression
+```bash
+ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
+```
+On a new terminal, run
+```bash
+ros2 topic pub --once /gaze/expression_index std_msgs/msg/String "{data: surprised}"
+```
+The options for expression are:
+1. 'neutral'
+2. 'angry'
+3. 'bored'
+4. 'determined'
+5. 'happy'
+6. 'happy2'
+7. 'sad'
+8. 'surprised'
