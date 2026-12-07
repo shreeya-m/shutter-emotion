@@ -192,10 +192,15 @@ class BehaviorControllerNode(Node):
         """
         Main loop: affect scores -> state -> behavior -> joint command
         """
+        # Use the 'behavior' parameter override if set (for testing)
         state = self.forced_state()
+
+        # Otherwise, derive the state from the fused visual + audio affect
         if state is None:
             valence, arousal = self.fuse()
             state = (discretize(valence), discretize(arousal))
+
+        # On a state change, restart the behavior clock and publish the new expression
         if state != self.state:
             self.state = state
             self.behavior_start = self.now()  # start the new behavior from t = 0
