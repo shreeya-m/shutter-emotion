@@ -41,8 +41,7 @@ class VisualNode(Node):
         #camera topic needs to change with shutter, instead of /camer/camera/color/image_raw, should be wahtever the topic is for the shutter camera
         # shutter camera = same topic, no need to chnage!!
         self.declare_parameter("camera_topic", "/camera/camera/color/image_raw")
-        self.declare_parameter("output_topic", "/affect/visual")
-        # currently using affect/visual topic, katie has different topic in behavior_cloning? 
+        self.declare_parameter("output_topic", "/emotion_visual")
         self.declare_parameter("debug_topic", "/face/debug_image")
         self.declare_parameter("window_sec", 2.0)
         # change hz?
@@ -162,10 +161,10 @@ class VisualNode(Node):
         self.pub.publish(out)
         self._pub_count += 1
         if self._pub_count == 1 or self._pub_count % 5 == 0:
-            print(f"/affect/visual (#{self._pub_count}): face_detected={out.face_detected}, v={out.valence}, a={out.arousal}")
+            print(f"{self.pub.topic_name} (#{self._pub_count}): face_detected={out.face_detected}, v={out.valence}, a={out.arousal}")
         # self.pub.publish(out)
         # self._pub_count += 1
-        # print(f"/affect/visual NEW (#{self._pub_count}): face_detected={out.face_detected}, v={out.valence}, a={out.arousal}")
+        # print(f"/emotion_visual NEW (#{self._pub_count}): face_detected={out.face_detected}, v={out.valence}, a={out.arousal}")
 
 
 def main(args=None):
