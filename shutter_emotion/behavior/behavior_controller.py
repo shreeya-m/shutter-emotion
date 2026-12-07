@@ -246,6 +246,8 @@ class BehaviorControllerNode(Node):
         (neutral if no one detected)
         """
         visual = self.visual if self.visual and self.visual.face_detected else None
+
+        # Currently, audio is always detected. Do we want this?
         audio = self.audio if self.audio and self.audio.audio_detected else None
         if visual and audio:
             total = W_AUDIO + W_VISUAL
