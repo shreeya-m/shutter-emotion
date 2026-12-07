@@ -176,7 +176,7 @@ class BehaviorControllerNode(Node):
         share = get_package_share_directory('shutter_emotion')
 
         # use learned preference weights or simply mirror (baseline)
-        name = self.declare_parameter('pref', 'baseline').value
+        name = self.declare_parameter('weights', 'baseline').value
         with open(os.path.join(share, 'config', f'{name}_weights.json')) as f:
             self.pref_weights = np.array(json.load(f)['w'])
 

@@ -22,6 +22,12 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
+    weights_arg = DeclareLaunchArgument(
+        'weights',
+        default_value='baseline',
+        description='Which config/<name>_weights.json the behavior controller loads (baseline or pref)'
+    )
+
     fake_affect_arg = DeclareLaunchArgument(
         'fake_affect',
         default_value='true',
@@ -67,10 +73,12 @@ def generate_launch_description():
         package='shutter_emotion',
         executable='behavior_controller',
         name='behavior_controller',
-        output='screen'
+        output='screen',
+        parameters=[{'weights': LaunchConfiguration('weights')}]
     )
 
     return LaunchDescription([
+        weights_arg,
         fake_affect_arg,
         bringup_launch,
         fake_affect_node,
