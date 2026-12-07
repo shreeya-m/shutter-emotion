@@ -5,7 +5,7 @@ Starts:
   * shutter_hardware_interface/shutter_control.launch.py with hardware:=mock -- Shutter's
     ros2_control stack without a real robot (also starts robot_state_publisher)
   * RViz, showing the robot model
-  * fake_affect -- fake affect scores on /affect/visual and /affect/audio
+  * fake_affect -- fake affect scores on /emotion_visual and /emotion_audio
   * behavior_controller -- turns the affect into joint commands for the joint_group_controller
 
 Usage:
