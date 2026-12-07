@@ -5,14 +5,13 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
 from cv_bridge import CvBridge
-
+#for simulation testing only, when connecting to shutter, should not use this. 
 def main():
     rclpy.init()
     node = Node("usb_cam_pub")
     pub = node.create_publisher(Image, "/camera/camera/color/image_raw", qos_profile_sensor_data)
     bridge = CvBridge()
     cap = cv2.VideoCapture(0)
-    # assert cap.isOpened(), "/dev/video0 "
     # here could check ls /dev/video* if not in correct feed
     node.get_logger().info(" laptop webcam to /camera/camera/color/image_raw")
     try:
