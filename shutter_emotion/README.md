@@ -3,7 +3,7 @@
 Shutter responds a human's affect with 9 pre scripted behaviors.
 
 ```
-fake_affect ─► /affect/visual, /affect/audio ─► behavior_controller
+fake_affect ─► /emotion_visual, /emotion_audio ─► behavior_controller
                                                        │
                                                        ▼
                           /joint_group_controller/commands (std_msgs/Float64MultiArray, joint_1..4)
@@ -13,7 +13,7 @@ fake_affect ─► /affect/visual, /affect/audio ─► behavior_controller
 
 How `behavior_controller` turns input into motion:
 
-- **Fusion:** if both channels report `detected=true`, the audio and visual scores are averaged with weights 0.75 and 0.25. If only one does, that channel is used. If neither does, the state is (0,0).
+- **Fusion:** if both channels report detected (`face_detected` / `audio_detected`), the audio and visual scores are averaged with weights 0.75 and 0.25. If only one does, that channel is used. If neither does, the state is (0,0).
 - **Discretizing:** each of valence and arousal becomes -1, 0 or 1. Values with |x| < 0.33 count as 0.
 - **Behavior:** the robot plays the behavior for that state (valence sets the posture, arousal sets the motion):
 
@@ -99,12 +99,12 @@ ros2 param set /fake_affect mode cycle        # back to cycling
 
 ## Record a rosbag for the report
 
-Source the workspace first, so the bag can find `affect_interfaces/msg/AffectScore`:
+Source the workspace first, so the bag can find `affect_interfaces/msg/VisualScore` and `AudioScore`:
 
 ```bash
 source ~/ros2_ws/install/setup.bash
 ros2 bag record -o milestone_bag \
-  /affect/visual /affect/audio /joint_group_controller/commands /joint_states
+  /emotion_visual /emotion_audio /joint_group_controller/commands /joint_states
 ```
 
 ## Notes on manipulating facial expression
