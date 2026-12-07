@@ -44,5 +44,5 @@ def main():
         a_wins = input('Preferred 1 or 2? ').strip() == '1'
         comparisons.append((s, a, b) if a_wins else (s, b, a))
     w = fit(comparisons)
-    with open(f'config/weights_{sys.argv[1]}.json', 'w') as f:
+    with open(f'config/{sys.argv[1]}_weights.json', 'w') as f:
         json.dump({'w': w.tolist(), 'comparisons': comparisons}, f)

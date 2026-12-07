@@ -16,12 +16,15 @@ Switch between responses with `ros2 param set /behavior_controller behavior <nam
 
 import math
 
+import json, os
 import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import String
+from ament_index_python.packages import get_package_share_directory
 
+from behavior.preference import choose_response 
 from affect_interfaces.msg import AffectScore, AudioScore, VisualScore
 from behavior.servo_joint_client import ServoJointClient
 
@@ -164,11 +167,18 @@ class BehaviorControllerNode(Node):
 
         self.visual = None              # latest visual AffectScore
         self.audio = None               # latest audio AffectScore
-        self.state = None               # (valence, arousal) the robot is responding to
+        self.human_state = None         # human's percevied state (valence, arousal)
+        self.robot_traj = None          # robot's response (valence, arousal)
         self.behavior_start = None      # time when the current behavior started
-        self.preference_weights = None  # weights to be learned in calibration.py
 
         self.declare_parameter('behavior', '')
+
+        share = get_package_share_directory('shutter_emotion')
+
+        # use learned preference weights or simply mirror (baseline)
+        name = self.declare_parameter('pref', 'baseline').value
+        with open(os.path.join(share, 'config', f'{name}_weights.json')) as f:
+            self.pref_weights = np.array(json.load(f)['w'])
 
         self.joint_client = ServoJointClient(self)
         self.expression_pub = self.create_publisher(String, '/gaze/expression_index', 10)
@@ -195,25 +205,24 @@ class BehaviorControllerNode(Node):
         Main loop: affect scores -> state -> behavior -> joint command
         """
         # Use the 'behavior' parameter override if set (for testing)
-        state = self.forced_state()
+        human_state = self.forced_state()
 
         # Otherwise, derive the state from the fused visual + audio affect
-        if state is None:
+        if human_state is None:
             valence, arousal = self.fuse()
-            state = (discretize(valence), discretize(arousal))
+            human_state = (discretize(valence), discretize(arousal))
 
         # On a state change, restart the behavior clock and publish the new expression
-        if state != self.state:
-            self.state = state
+        if human_state != self.human_state:
+            self.human_state = human_state
+            self.robot_traj = choose_response(human_state, self.pref_weights)
             self.behavior_start = self.now()  # start the new behavior from t = 0
-            name, expression, _, _ = RESPONSES[state]
-            self.expression_pub.publish(String(data=expression))  # face keeps it until the next change
+            name, expression, _, _ = RESPONSES[self.robot_traj]
+            self.expression_pub.publish(String(data=expression))
             self.get_logger().info('Behavior -> {} (valence={:+d}, arousal={:+d}), expression={}'.format(
-                name, *state, expression))
+                name, *self.robot_traj, expression))
 
-        # Mirror the human: the robot plays the behavior for the human's own state
-        # TO DO: Implement preference learning
-        q_target = response(*state, self.now() - self.behavior_start)
+        q_target = response(*self.robot_traj, self.now() - self.behavior_start)
         self.joint_client.send_joint_goal(q_target)
 
     # For testing
