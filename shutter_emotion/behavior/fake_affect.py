@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Fake affect node for development, testing, and calibration purposes.
-Publishes AffectScore on /affect/visual and /affect/audio, so that the
+Publishes VisualScore on /emotion_visual and AudioScore on /emotion_audio, so that the
 behavior controller can be tested before the real perception nodes are ready.
 
 Parameters (can be changed while running with `ros2 param set /fake_affect <name> <value>`):
@@ -16,7 +16,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
-from affect_interfaces.msg import AffectScore
+from affect_interfaces.msg import AudioScore, VisualScore
 
 # neutral -> sleepy -> depressed -> sad -> scared -> alert -> calm -> content -> excited
 CYCLE = [(0, 0), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, -1), (1, 0), (1, 1)]
@@ -34,8 +34,8 @@ class FakeAffectNode(Node):
         self.start_time = self.now()
         self.last_state = None
 
-        self.visual_pub = self.create_publisher(AffectScore, '/affect/visual', 10)
-        self.audio_pub = self.create_publisher(AffectScore, '/affect/audio', 10)
+        self.visual_pub = self.create_publisher(VisualScore, '/emotion_visual', 10)
+        self.audio_pub = self.create_publisher(AudioScore, '/emotion_audio', 10)
         self.create_timer(1.0 / RATE_HZ, self.publish_affect)
 
     def now(self):
@@ -55,16 +55,14 @@ class FakeAffectNode(Node):
 
     def publish_affect(self):
         """
-        Publish the current state on /affect/visual and /affect/audio
+        Publish the current state on /emotion_visual and /emotion_audio
         """
         valence, arousal = self.current_state()
-        msg = AffectScore()
-        msg.detected = True
-        msg.valence = valence
-        msg.arousal =  arousal
+        visual = VisualScore(face_detected=True, valence=float(valence), arousal=float(arousal))
+        audio = AudioScore(audio_detected=True, valence=float(valence), arousal=float(arousal))
 
-        self.visual_pub.publish(msg)
-        self.audio_pub.publish(msg)
+        self.visual_pub.publish(visual)
+        self.audio_pub.publish(audio)
 
         if (valence, arousal) != self.last_state:
             self.last_state = (valence, arousal)
