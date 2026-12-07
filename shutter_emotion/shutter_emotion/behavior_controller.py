@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """
 Behavior controller: Shutter responds to the human's affect with one of 9 pre-scripted behaviors.
-For the milestone, Shutter mirrors the human's affect.
 
 Subscribes to: /emotion_visual, /emotion_audio
 Publishes to: /servo/joint_command (through ServoJointClient), /gaze/expression_index
+
+Switch between responses with `ros2 param set /behavior_controller behavior <name>`
+
+  behavior   '' (default): respond to the perceived affect
+             neutral | sleepy | depressed | sad | scared | alert | calm | content | excited:
+             play only that response (joints + face expression), ignoring perception. For testing.
 """
 
 import math
@@ -41,6 +46,8 @@ W_VISUAL_AROUSAL = None  # TODO: tune this weight
 #   joint_4: head pitch
 
 # ───────── 9 SCRIPTED RESPONSES ─────────
+# To avoid collisions, we must move the arm to NEUTRAL_KEYFRAMES[0] with the
+# follow_trajectory_controller BEFORE starting shutter_servo. D:
 # 1. Neutral (0,0):
 NEUTRAL_EXPRESSION = 'neutral'
 NEUTRAL_BEAT_SEC = 2.3
@@ -49,7 +56,7 @@ NEUTRAL_KEYFRAMES = np.array([
     [0.0, -1.11, -0.7, -0.11],
 ])
 # 2. Sleepy (0,-1)
-SLEEPY_EXRESSION = 'bored'
+SLEEPY_EXPRESSION = 'bored'
 SLEEPY_BEAT_SEC = 1.7
 SLEEPY_KEYFRAMES = np.array([
     [0.0, -1.0, -0.8, -0.2],
@@ -117,21 +124,23 @@ EXCITED_KEYFRAMES = np.array([
     [0.7, -0.7, -0.7, 0.6],
 ])
 
-# (seconds per beat, [poses])
+# (valence, arousal): (name, face expression, seconds per beat, [poses])
 RESPONSES = {
-    (0, 0):   (NEUTRAL_BEAT_SEC, NEUTRAL_KEYFRAMES),        # neutral
-    (0, -1):  (SLEEPY_BEAT_SEC, SLEEPY_KEYFRAMES),          # sleepy
-    (-1, -1): (DEPRESSED_BEAT_SEC, DEPRESSED_KEYFRAMES),    # depressed
-    (-1, 0):  (SAD_BEAT_SEC, SAD_KEYFRAMES),                # sad
-    (-1, 1):  (SCARED_BEAT_SEC, SCARED_KEYFRAMES),          # scared
-    (0, 1):   (ALERT_BEAT_SEC, ALERT_KEYFRAMES),            # alert
-    (1, -1):  (CALM_BEAT_SEC, CALM_KEYFRAMES),              # calm
-    (1, 0):   (CONTENT_BEAT_SEC, CONTENT_KEYFRAMES),        # content
-    (1, 1):   (EXCITED_BEAT_SEC, EXCITED_KEYFRAMES),        # excited
+    (0, 0):   ('neutral', NEUTRAL_EXPRESSION, NEUTRAL_BEAT_SEC, NEUTRAL_KEYFRAMES),
+    (0, -1):  ('sleepy', SLEEPY_EXPRESSION, SLEEPY_BEAT_SEC, SLEEPY_KEYFRAMES),
+    (-1, -1): ('depressed', DEPRESSED_EXPRESSION, DEPRESSED_BEAT_SEC, DEPRESSED_KEYFRAMES),
+    (-1, 0):  ('sad', SAD_EXPRESSION, SAD_BEAT_SEC, SAD_KEYFRAMES),
+    (-1, 1):  ('scared', SCARED_EXPRESSION, SCARED_BEAT_SEC, SCARED_KEYFRAMES),
+    (0, 1):   ('alert', ALERT_EXPRESSION, ALERT_BEAT_SEC, ALERT_KEYFRAMES),
+    (1, -1):  ('calm', CALM_EXPRESSION, CALM_BEAT_SEC, CALM_KEYFRAMES),
+    (1, 0):   ('content', CONTENT_EXPRESSION, CONTENT_BEAT_SEC, CONTENT_KEYFRAMES),
+    (1, 1):   ('excited', EXCITED_EXPRESSION, EXCITED_BEAT_SEC, EXCITED_KEYFRAMES),
 }
+# response name -> (valence, arousal), for the 'behavior' test parameter
+STATES_BY_NAME = {name: state for state, (name, _, _, _) in RESPONSES.items()}
 
 def response(valence, arousal, t):
-    beat_sec, poses = RESPONSES[(valence, arousal)]
+    _, _, beat_sec, poses = RESPONSES[(valence, arousal)]
     beat = t / beat_sec
     i = int(beat) % len(poses)
     start, end = poses[i], poses[(i + 1) % len(poses)]
@@ -155,6 +164,9 @@ class BehaviorControllerNode(Node):
         self.audio = None               # latest audio AffectScore
         self.state = None               # (valence, arousal) the robot is responding to
         self.behavior_start = None      # time when the current behavior started
+        self.preference_weights = None  # weights to be learned in calibration.py
+
+        self.declare_parameter('behavior', '')
 
         self.joint_client = ServoJointClient(self)
         self.expression_pub = self.create_publisher(String, '/gaze/expression_index', 10)
@@ -180,24 +192,45 @@ class BehaviorControllerNode(Node):
         """
         Main loop: affect scores -> state -> behavior -> joint command
         """
-        valence, arousal = self.fuse()
-        state = (discretize(valence), discretize(arousal))
+        state = self.forced_state()
+        if state is None:
+            valence, arousal = self.fuse()
+            state = (discretize(valence), discretize(arousal))
         if state != self.state:
             self.state = state
             self.behavior_start = self.now()  # start the new behavior from t = 0
-            self.get_logger().info('Behavior -> (valence={:+d}, arousal={:+d})'.format(*state))
+            name, expression, _, _ = RESPONSES[state]
+            self.expression_pub.publish(String(data=expression))  # face keeps it until the next change
+            self.get_logger().info('Behavior -> {} (valence={:+d}, arousal={:+d}), expression={}'.format(
+                name, *state, expression))
 
         # Mirror the human: the robot plays the behavior for the human's own state
+        # TO DO: Implement preference learning
         q_target = response(*state, self.now() - self.behavior_start)
         self.joint_client.send_joint_goal(q_target)
+
+    # For testing
+    def forced_state(self):
+        """
+        :return: (valence, arousal) of the response named by the 'behavior' parameter,
+                 or None to respond to the perceived affect
+        """
+        name = self.get_parameter('behavior').value.strip().lower()
+        if not name:
+            return None
+        if name not in STATES_BY_NAME:
+            self.get_logger().warn('Unknown behavior "{}", expected one of: {}'.format(
+                name, ', '.join(STATES_BY_NAME)), throttle_duration_sec=5.0)
+            return None
+        return STATES_BY_NAME[name]
 
     def fuse(self):
         """
         Combine visual and audio affect scores
         (neutral if no one detected)
         """
-        visual = self.visual if self.visual and self.visual.detected else None
-        audio = self.audio if self.audio and self.audio.detected else None
+        visual = self.visual if self.visual and self.visual.face_detected else None
+        audio = self.audio if self.audio and self.audio.audio_detected else None
         if visual and audio:
             total = W_AUDIO + W_VISUAL
             return ((W_AUDIO * audio.valence + W_VISUAL * visual.valence) / total,

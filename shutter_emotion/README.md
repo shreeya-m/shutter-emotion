@@ -34,7 +34,19 @@ The settings and the 9 behaviors are constants at the top of `shutter_emotion/be
 ## Launch
 
 ```bash
-ros2 launch shutter_emotion milestone.launch.py
+# switch to trajectory controller
+ros2 control switch_controllers --deactivate joint_group_controller --activate follow_trajectory_controller
+
+# move to NEUTRAL_KEYFRAMES[0] over 4 s
+ros2 topic pub --once /follow_trajectory_controller/joint_trajectory trajectory_msgs/msg/JointTrajectory \
+  "{joint_names: [joint_1, joint_2, joint_3, joint_4], points: [{positions: [0.0, -1.11, -0.72, -0.2], time_from_start: {sec: 4}}]}"
+
+# start Servo (switches back to joint_group_controller)
+ros2 launch shutter_servo shutter_servo.launch.py
+
+ros2 launch shutter_bringup shutter_with_face.launch.py robot_version:=2.0 legacy_mx_servos:=true face_screen:=HDMI-1
+
+ros2 run shutter_emotion behavior_controller --ros-args -p behavior:=neutral
 ```
 
 Don't run this alongside another Shutter bringup (such as the MuJoCo sim) on the same
