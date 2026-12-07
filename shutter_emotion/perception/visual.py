@@ -7,6 +7,7 @@ import torch
 import torch.nn as nn
 from torchvision import models
 import rclpy
+from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from cv_bridge import CvBridge
@@ -31,8 +32,7 @@ class ResNet50OMGVisualVA(nn.Module):
         return self.va_head(self.backbone(x))
 
 def get_checkpoint_path():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.abspath(os.path.join(script_dir, "..", "model", "resnet50_omg_visual_va_polarity_balanced.pth"))
+    return os.path.join(get_package_share_directory('shutter_emotion'), 'models', 'resnet50_omg_visual_va_polarity_balanced.pth')
 
 class VisualNode(Node):
     def __init__(self):

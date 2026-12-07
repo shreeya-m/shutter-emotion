@@ -3,7 +3,8 @@
 
 Starts:
   * bringup.launch.py -- Shutter, RViz and MoveIt Servo
-  * fake_affect -- fake affect scores, until the real perception nodes run
+  * fake_affect -- fake affect scores (default), or
+  * visual + audio -- the real perception nodes (fake_affect:=false)
   * behavior_controller -- turns the affect into joint goals for MoveIt Servo
 
 Usage:
@@ -13,7 +14,7 @@ Usage:
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -45,6 +46,23 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('fake_affect'))
     )
 
+    visual_node = Node(
+        package='shutter_emotion',
+        executable='visual',
+        name='visual',
+        output='screen',
+        parameters=[{'output_topic': '/emotion_visual'}],
+        condition=UnlessCondition(LaunchConfiguration('fake_affect'))
+    )
+
+    audio_node = Node(
+        package='shutter_emotion',
+        executable='audio',
+        name='audio',
+        output='screen',
+        condition=UnlessCondition(LaunchConfiguration('fake_affect'))
+    )
+
     behavior_controller_node = Node(
         package='shutter_emotion',
         executable='behavior_controller',
@@ -56,5 +74,7 @@ def generate_launch_description():
         fake_affect_arg,
         bringup_launch,
         fake_affect_node,
+        visual_node,
+        audio_node,
         behavior_controller_node
     ])

@@ -29,7 +29,7 @@ How `behavior_controller` turns input into motion:
 
 Each joint moves at most 90% of its URDF velocity limit, so transitions have no jumps.
 Control starts once the `joint_group_controller` is active, from the measured `/joint_states`.
-The settings and the 9 behaviors are constants at the top of `shutter_emotion/behavior_controller.py`.
+The settings and the 9 behaviors are constants at the top of `behavior/behavior_controller.py`.
 
 ## Launch
 

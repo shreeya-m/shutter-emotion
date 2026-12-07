@@ -21,7 +21,7 @@ from rclpy.node import Node
 from std_msgs.msg import String
 
 from affect_interfaces.msg import AffectScore, AudioScore, VisualScore
-from shutter_emotion.servo_joint_client import ServoJointClient
+from behavior.servo_joint_client import ServoJointClient
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned

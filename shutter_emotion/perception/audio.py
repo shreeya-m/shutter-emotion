@@ -6,6 +6,7 @@ import torch.nn.functional as F
 import torchaudio
 
 import rclpy
+from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
 from rclpy.time import Time
 import numpy as np
@@ -71,8 +72,7 @@ class AudioCNN(nn.Module):
         return emotion, valence, arousal
 
 def get_checkpoint_path() -> str:
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.abspath(os.path.join(script_dir, "..", "model", "audio_cnn_model.pth"))
+    return os.path.join(get_package_share_directory('shutter_emotion'), 'models', 'audio_cnn_model.pth')
 
 class AudioNode(Node):
 
