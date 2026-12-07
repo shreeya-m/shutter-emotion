@@ -11,8 +11,9 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from cv_bridge import CvBridge
 from sensor_msgs.msg import Image
-from emotion_interfaces.msg import VisualScore
+from affect_interfaces.msg import VisualScore
 from facenet_pytorch import MTCNN
+from PIL import Image as PILImage
 
 
 class ResNet50OMGVisualVA(nn.Module):
@@ -29,7 +30,6 @@ class ResNet50OMGVisualVA(nn.Module):
             nn.Linear(256, 2),
             nn.Tanh(),
         )
-
     def forward(self, x):
         return self.va_head(self.backbone(x))
 
@@ -43,12 +43,24 @@ class VisualNode(Node):
     def __init__(self):
         super().__init__("visual")
         default_ckpt = get_checkpoint_path()
+        #camera topic needs to change with shutter, instead of /camer/camera/color/image_raw, should be wahtever the topic is for the shutter camera
         self.declare_parameter("camera_topic", "/camera/camera/color/image_raw")
         self.declare_parameter("output_topic", "/affect/visual")
         self.declare_parameter("debug_topic", "/face/debug_image")
         self.declare_parameter("window_sec", 2.0)
         self.declare_parameter("publish_hz", 10.0)
         self.declare_parameter("model_path", default_ckpt)
+        #adding biased parameters for valence and arousal because ranges differ form OMG emotion to the actual audio ranges, this is to normalize the output for preference learning.
+
+        # self.declare_parameter("valence_bias", -0.20)
+        # self.declare_parameter("arousal_bias", -0.42)
+        # self.declare_parameter("valence_gain", 2.2)
+        # self.declare_parameter("arousal_gain", 1.5)
+        self.declare_parameter("valence_bias", -0.10)
+        self.declare_parameter("arousal_bias", -0.26)
+        self.declare_parameter("valence_gain", 3.2)
+        self.declare_parameter("arousal_gain", 2.8)
+
 
         cam_topic = self.get_parameter("camera_topic").value
         out_topic = self.get_parameter("output_topic").value
@@ -56,10 +68,14 @@ class VisualNode(Node):
         self.window_sec = float(self.get_parameter("window_sec").value)
         publish_hz = float(self.get_parameter("publish_hz").value)
         ckpt_path = self.get_parameter("model_path").value
+        self.v_bias = float(self.get_parameter("valence_bias").value)
+        self.a_bias = float(self.get_parameter("arousal_bias").value)
+        self.v_gain = float(self.get_parameter("valence_gain").value)
+        self.a_gain = float(self.get_parameter("arousal_gain").value)
         print(f"checkpoint exists {os.path.exists(ckpt_path)} ({ckpt_path})")
         if not os.path.exists(ckpt_path):
             raise FileNotFoundError(f"missing: {ckpt_path}")
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device("cpu")
         self.model = ResNet50OMGVisualVA(dropout=0.45).to(self.device)
         state = torch.load(ckpt_path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(state, strict=True)
@@ -67,7 +83,6 @@ class VisualNode(Node):
         print(f"making sure model loaded on {self.device} head {tuple(state['va_head.4.weight'].shape)}")
         self.detector = MTCNN(keep_all=False, device=self.device)
     #debating keeping MTCNN
-
         self.bridge = CvBridge()
         self.buffer = deque()
         self.face_present = False
@@ -92,17 +107,13 @@ class VisualNode(Node):
         while self.buffer and self.buffer[0][0] < cutoff:
             self.buffer.popleft()
 
-    def find_face_box(self, frame_bgr: np.ndarray):
-        h_img, w_img = frame_bgr.shape[:2]
-        frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-        boxes, probs = self.detector.detect(frame_rgb)
+    def find_face_box(self, frame_rgb: np.ndarray):
+        h_img, w_img = frame_rgb.shape[:2]
+        boxes, _ = self.detector.detect(frame_rgb)
         if boxes is None or len(boxes) == 0:
             return None
-        valid = [b for b, p in zip(boxes, probs) if p is not None and p >= 0.85]
-        if not valid:
-            return None
-        areas = [(b[2] - b[0]) * (b[3] - b[1]) for b in valid]
-        x1, y1, x2, y2 = valid[int(np.argmax(areas))]
+        areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+        x1, y1, x2, y2 = boxes[int(np.argmax(areas))]
         
         w, h= x2 - x1, y2 - y1 #lots of cropping
         x1 = max(0, int(x1 - 0.12 * w))
@@ -119,7 +130,8 @@ class VisualNode(Node):
             print(f"making sure first frame received: {msg.width}x{msg.height}")
             self._got_first_frame = True
         frame_bgr = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
-        box = self.find_face_box(frame_bgr)
+        frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+        box = self.find_face_box(frame_rgb)
 
         if box is None :# no face found, reset buffer
             self.face_present = False
@@ -127,13 +139,13 @@ class VisualNode(Node):
             return
         self.face_present = True
         x1, y1, x2, y2 = box
-        crop_bgr = cv2.resize(frame_bgr[y1:y2, x1:x2], (224, 224), interpolation=cv2.INTER_LINEAR)
-        rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        crop_pil = PILImage.fromarray(frame_rgb[y1:y2, x1:x2]).resize((224, 224), PILImage.BILINEAR)
+        rgb = np.asarray(crop_pil, dtype=np.float32) / 255.0
         norm =(rgb - self.mean) / self.std
         tensor = torch.from_numpy(norm.transpose(2, 0, 1)).unsqueeze(0).to(self.device)
         va = self.model(tensor).squeeze(0).cpu().tolist()
-        v = float(np.clip(va[0], -1.0, 1.0))
-        a = float(np.clip(va[1], -1.0, 1.0))
+        v = float(np.clip((va[0] - self.v_bias) * self.v_gain, -1.0, 1.0))
+        a = float(np.clip((va[1] - self.a_bias) * self.a_gain, -1.0, 1.0))
         t_sec = self._stamp_to_sec(msg)
         self.buffer.append((t_sec, v, a))
         self._evict_old(t_sec)
