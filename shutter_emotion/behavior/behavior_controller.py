@@ -33,7 +33,7 @@ from behavior.servo_joint_client import ServoJointClient
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned
-DEADBAND = 0.20
+DEADBAND = 0.1
 NEUTRAL = (0,0)
 
 # interaction modes
@@ -131,8 +131,10 @@ CALM_KEYFRAMES = np.array([
 CONTENT_EXPRESSION = 'happy'
 CONTENT_BEAT_SEC = 1.6
 CONTENT_KEYFRAMES = np.array([
-    [-0.005, -0.23, 0.73, -0.41],
-    [-0.005, -0.23, 0.73, -1.06],
+    [0.0, -0.85, -0.58, -0.41],
+    [0.0, -0.85, -0.58, -1.06],
+    # [-0.005, -0.23, 0.73, -0.41],
+    # [-0.005, -0.23, 0.73, -1.06],
 ])
 # 9. Excited (+1,+1)
 EXCITED_EXPRESSION = 'happy2'
