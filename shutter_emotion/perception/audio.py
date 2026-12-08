@@ -88,7 +88,7 @@ class AudioNode(Node):
         self.model.eval()  
 
         self.sample_rate = 22050
-        self.buffer_seconds = 5
+        self.buffer_seconds = 3
         self.buffer_size = self.sample_rate * self.buffer_seconds
         self.audio_buffer = np.zeros(self.buffer_size, dtype=np.float32)
         self.buffer_lock = Lock()
@@ -146,7 +146,7 @@ class AudioNode(Node):
                 
     def detect_audio(self):
         with self.buffer_lock:
-            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > 0.001) # threshold for detecting audio = 0.001
+            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > 1)
             
     def predict_emotion(self):
         if self.mel_spectrogram is None:
@@ -156,8 +156,8 @@ class AudioNode(Node):
             self.mel_spectrogram = self.mel_spectrogram.unsqueeze(0).to(self.device)
             emotion, valence, arousal = self.model(self.mel_spectrogram)
             # mapping from [0, 1] to [-1, 1]
-            self.valence = float(np.clip(2.0 * valence.item() - 1.0, -1.0, 1.0))
-            self.arousal = float(np.clip(2.0 * arousal.item() - 1.0, -1.0, 1.0))
+            self.valence = float(np.clip(2.0 * valence.item() - 0.7, -1.0, 1.0))
+            self.arousal = float(np.clip(2.0 * arousal.item() - 0.7, -1.0, 1.0))
             return emotion, valence, arousal
         
     def publish_emotion(self):
