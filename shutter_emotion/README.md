@@ -55,14 +55,33 @@ ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64Multi
 ## Launch
 
 ```bash
+# T1
+ros2 launch realsense2_camera rs_launch.py
+# T2
+ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
+# T3
+ros2 launch shutter_hardware_interface shutter_control.launch.py hardware:=real legacy_mx_servos:=true startup_pose:=false
+# T4
+ros2 topic pub --once /follow_trajectory_controller/joint_trajectory trajectory_msgs/msg/JointTrajectory \
+  "{joint_names: [joint_1, joint_2, joint_3, joint_4], points: [{positions: [0.0, -1.11, -0.72, -0.2], time_from_start: {sec: 4}}]}"
+ros2 launch shutter_servo shutter_servo.launch.py
+
+# T5
+ros2 run shutter_emotion visual
+# T6
+ros2 run shutter_emotion audio
+# T7
+ros2 run shutter_emotion behavior_controller --ros-args -p weights:=baseline
+
+
 # perception nodes
 ros2 launch realsense2_camera rs_launch.py
-
+ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
 ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=baseline legacy_mx_servos:=true
 
 ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}"
 
-ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
+
 
 ros2 topic hz /camera/camera/color/image_raw   # camera is publishing
 ros2 topic echo /emotion_visual                # face_detected should be true when you're in view
