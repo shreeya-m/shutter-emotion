@@ -56,7 +56,7 @@ class VisualNode(Node):
         # currently working well, might need change though
         self.declare_parameter("valence_bias", -0.10)
         self.declare_parameter("arousal_bias", -0.26)
-        self.declare_parameter("valence_gain", 3.2)
+        self.declare_parameter("valence_gain", 3.6)
         self.declare_parameter("arousal_gain", 2.8)
         cam_topic = self.get_parameter("camera_topic").value
         out_topic = self.get_parameter("output_topic").value
@@ -100,7 +100,7 @@ class VisualNode(Node):
         cutoff = latest_sec - self.window_sec
         while self.buffer and self.buffer[0][0] < cutoff:
             self.buffer.popleft()
-
+# face is not being showcase
     def find_face_box(self, frame_rgb: np.ndarray):
         h_img, w_img = frame_rgb.shape[:2]
         boxes, _ = self.detector.detect(frame_rgb)
