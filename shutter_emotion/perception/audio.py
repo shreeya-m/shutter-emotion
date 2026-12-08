@@ -87,7 +87,7 @@ class AudioNode(Node):
         self.model.load_state_dict(torch.load(checkpoint, map_location=self.device))
         self.model.eval()  
 
-        self.sample_rate = 16000
+        self.sample_rate = 22050
         self.buffer_seconds = 5
         self.buffer_size = self.sample_rate * self.buffer_seconds
         self.audio_buffer = np.zeros(self.buffer_size, dtype=np.float32)
@@ -96,13 +96,19 @@ class AudioNode(Node):
         self.mel_transform = torchaudio.transforms.MelSpectrogram(
             sample_rate=self.sample_rate,
             n_mels=128,
-            n_fft=1024,
-            hop_length=256
+            n_fft=2048,
+            hop_length=512,
+            power=2.0,
+            center=True,
+            pad_mode='constant',
+            mel_scale='slaney',
+            norm='slaney'
         )
         self.mel_spectrogram = None
         
         self.valence = 0
         self.arousal = 0
+        self.audio_detected = False
         
         self.stream = sd.InputStream(
             samplerate=self.sample_rate,
@@ -125,13 +131,22 @@ class AudioNode(Node):
             
     def update_emotion(self):
         self.update_spectrogram()
+        self.detect_audio()
         self.predict_emotion()
         self.publish_emotion()
 
     def update_spectrogram(self):
         with self.buffer_lock:
             with torch.no_grad():
-                self.mel_spectrogram = self.mel_transform(torch.tensor(self.audio_buffer).unsqueeze(0))
+                mel = self.mel_transform(torch.tensor(self.audio_buffer).unsqueeze(0))
+                # Same as librosa.power_to_db(ref=np.max) + per-clip z-score in training
+                mel_db = 10.0 * torch.log10(torch.clamp(mel, min=1e-10) / mel.max()) 
+                mel_db = torch.maximum(mel_db, mel_db.max() - 80.0) 
+                self.mel_spectrogram = (mel_db - mel_db.mean()) / (mel_db.std(unbiased=False) + 1e-8) 
+                
+    def detect_audio(self):
+        with self.buffer_lock:
+            self.audio_detected = np.any(np.abs(self.audio_buffer) > 0.01) # threshold for detecting audio = 0.01
             
     def predict_emotion(self):
         if self.mel_spectrogram is None:
@@ -146,7 +161,7 @@ class AudioNode(Node):
         
     def publish_emotion(self):
             msg = AudioScore()
-            msg.audio_detected = True
+            msg.audio_detected = self.audio_detected
             msg.valence = self.valence
             msg.arousal = self.arousal
             self.audio_pub.publish(msg)
