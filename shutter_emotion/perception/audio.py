@@ -146,7 +146,7 @@ class AudioNode(Node):
                 
     def detect_audio(self):
         with self.buffer_lock:
-            self.audio_detected = np.any(np.abs(self.audio_buffer) > 0.01) # threshold for detecting audio = 0.01
+            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > 0.001) # threshold for detecting audio = 0.001
             
     def predict_emotion(self):
         if self.mel_spectrogram is None:
@@ -155,8 +155,9 @@ class AudioNode(Node):
         with torch.no_grad():
             self.mel_spectrogram = self.mel_spectrogram.unsqueeze(0).to(self.device)
             emotion, valence, arousal = self.model(self.mel_spectrogram)
-            self.valence = valence.item()
-            self.arousal = arousal.item()
+            # mapping from [0, 1] to [-1, 1]
+            self.valence = float(np.clip(2.0 * valence.item() - 1.0, -1.0, 1.0))
+            self.arousal = float(np.clip(2.0 * arousal.item() - 1.0, -1.0, 1.0))
             return emotion, valence, arousal
         
     def publish_emotion(self):
