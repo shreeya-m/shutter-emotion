@@ -2,7 +2,10 @@
 """
 Behavior controller: Shutter responds to the human's affect with one of 9 pre-scripted behaviors.
 
-During demo: fuse -> discretize -> choose_response(s,w) -> play response
+During demo, cycle through 3 modes:
+1. LISTEN - neutral posture, fuse -> discretize -> choose_response(s,w)
+2. PERFORM - play response, ignore perception (since camera moves)
+3. RETURN - transition back to neutral, keep ignoring perception
 
 Subscribes to: /emotion_visual, /emotion_audio
 Publishes to: /servo/joint_command (through ServoJointClient), /gaze/expression_index
@@ -30,19 +33,31 @@ from behavior.servo_joint_client import ServoJointClient
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned
-DEADBAND = 0.33
+DEADBAND = 0.20
+NEUTRAL = (0,0)
+
+# interaction modes
+LISTEN = 'LISTEN'
+PERFORM = 'PERFORM'
+RETURN = 'RETURN'
+FORCED = 'FORCED'
+
+LISTEN_SEC = 3.0
+SETTLE_SEC = 3.0    # ignore scores for this long after LISTEN starts (>= visual window_sec, 2.0)
+RETURN_SEC = 3.0
+PERFORM_SEC = 5.0
 
 # how heavily to weigh audio versus visual input when both are detected
 # Final performance accuracies of each node's model should influence this
-W_AUDIO = 0.75
-W_VISUAL = 0.25
+W_AUDIO = 0.10
+W_VISUAL = 0.90
 
 # Based on Uma's findings that the audio's arousal score is more accurate.
-W_AUDIO_VALENCE = None  # TODO: tune this weight
-W_AUDIO_AROUSAL = None  # TODO: tune this weight
+# W_AUDIO_VALENCE = None  # TODO: tune this weight
+# W_AUDIO_AROUSAL = None  # TODO: tune this weight
 
-W_VISUAL_VALENCE = None  # TODO: tune this weight
-W_VISUAL_AROUSAL = None  # TODO: tune this weight
+# W_VISUAL_VALENCE = None  # TODO: tune this weight
+# W_VISUAL_AROUSAL = None  # TODO: tune this weight
 
 # Shutter's joints, from the URDF
 #   joint_1: base yaw
@@ -152,6 +167,15 @@ def response(valence, arousal, t):
     progress = 0.5 - 0.5 * math.cos(math.pi * (beat % 1.0))  # ease in/out
     return start + (end - start) * progress
 
+def perform_sec(state):
+    """
+    returns number of sec it takes to perform a response
+    avoid cutting off beats
+    """
+    _, _, beat_sec, poses = RESPONSES[state]
+    loop_sec = beat_sec * len(poses)
+    return loop_sec * math.ceil(PERFORM_SEC / loop_sec)
+
 def discretize(x):
     """
     Discretize continuous valence and affect scores [-1, +1]
@@ -168,8 +192,11 @@ class BehaviorControllerNode(Node):
         self.visual = None              # latest visual AffectScore
         self.audio = None               # latest audio AffectScore
         self.human_state = None         # human's percevied state (valence, arousal)
-        self.robot_traj = None          # robot's response (valence, arousal)
-        self.behavior_start = None      # time when the current behavior started
+        self.robot_traj = (0,0)         # robot's state (valence, arousal)
+        self.scores = []                # fused (valence, aroudsal) scores collected during LISTEN
+        # self.behavior_start = None      # time when the current behavior started
+
+        self.mode = None                # current mode: LISTEN, PERFORM, RETURN
 
         self.declare_parameter('behavior', '')
 
@@ -184,6 +211,8 @@ class BehaviorControllerNode(Node):
         self.expression_pub = self.create_publisher(String, '/gaze/expression_index', 10)
         self.create_subscription(VisualScore, '/emotion_visual', self.visual_callback, 10)
         self.create_subscription(AudioScore, '/emotion_audio', self.audio_callback, 10)
+
+        self.start(RETURN, (0,0))
 
         self.create_timer(1.0 / RATE_HZ, self.control_loop)
         self.get_logger().info('Behavior controller started')
@@ -200,31 +229,65 @@ class BehaviorControllerNode(Node):
     def audio_callback(self, msg):
         self.audio = msg
 
+    def start(self, mode, traj):
+        """
+        switch mode, restart clock, show facial expression
+        """
+        self.mode = mode
+        self.mode_start = self.now()
+        self.robot_traj = traj
+        self.scores = []
+        self.last_face = 0.0
+        self.visual = None
+        self.audio = None
+        name, expression, _, _ = RESPONSES[traj]
+        self.expression_pub.publish(String(data=expression))
+        self.get_logger().info('{} => {} (valence={:+d}, arousal={:+d}), expression={}'.format(
+            mode, name, *traj, expression))
+
     def control_loop(self):
         """
-        Main loop: affect scores -> state -> behavior -> joint command
+        Main loop: LISTEN -> PERFORM -> RETURN -> LISTEN
         """
-        # Use the 'behavior' parameter override if set (for testing)
-        human_state = self.forced_state()
+        # For calibration / testing: can use 'behavior' param override if sert
+        forced = self.forced_state()
+        if forced is not None:
+            if self.mode != FORCED or forced != self.robot_traj:
+                self.start(FORCED, forced)
 
-        # Otherwise, derive the state from the fused visual + audio affect
-        if human_state is None:
-            valence, arousal = self.fuse()
-            human_state = (discretize(valence), discretize(arousal))
+        elif self.mode == FORCED:
+            self.start(RETURN, NEUTRAL)
+        
+        t = self.now() - self.mode_start
 
-        # On a state change, restart the behavior clock and publish the new expression
-        if human_state != self.human_state:
-            self.human_state = human_state
-            self.robot_traj = choose_response(human_state, self.pref_weights)
-            self.behavior_start = self.now()  # start the new behavior from t = 0
-            name, expression, _, _ = RESPONSES[self.robot_traj]
-            self.expression_pub.publish(String(data=expression))
-            self.get_logger().info('Behavior -> {} (valence={:+d}, arousal={:+d}), expression={}'.format(
-                name, *self.robot_traj, expression))
+        # LISTEN
+        if self.mode == LISTEN:
+            if self.visual and self.visual.face_detected:
+                self.last_face = self.now()
+                if t >= SETTLE_SEC:                                         # skip frames still in visual's smoothing window from RETURN
+                    self.scores.append(self.fuse())
+            elif self.now() - self.last_face > 1.0:                         # we assume person left interaction, start over
+                self.scores = []
+            
+            if len(self.scores) >= LISTEN_SEC * RATE_HZ:
+                traj = self.decide()                                        # pull da trigger
+                self.start(LISTEN if traj == NEUTRAL else PERFORM, traj)
+        
+        # PERFORM
+        elif self.mode == PERFORM and t >= perform_sec(self.robot_traj):
+            self.start(RETURN, NEUTRAL)
 
-        q_target = response(*self.robot_traj, self.now() - self.behavior_start)
+        # RETURN
+        elif self.mode == RETURN and t >= RETURN_SEC:                       # is there a better check for fully returned?
+            self.start(LISTEN, NEUTRAL)
+        
+        if self.mode in (PERFORM, FORCED):
+            q_target = response(*self.robot_traj, self.now() - self.mode_start)
+        else:
+            q_target = NEUTRAL_KEYFRAMES[0]
+        
         self.joint_client.send_joint_goal(q_target)
-
+        
     # For testing
     def forced_state(self):
         """
@@ -240,6 +303,7 @@ class BehaviorControllerNode(Node):
             return None
         return STATES_BY_NAME[name]
 
+
     def fuse(self):
         """
         Combine visual and audio affect scores
@@ -247,7 +311,6 @@ class BehaviorControllerNode(Node):
         """
         visual = self.visual if self.visual and self.visual.face_detected else None
 
-        # Currently, audio is always detected. Do we want this?
         audio = self.audio if self.audio and self.audio.audio_detected else None
         if visual and audio:
             total = W_AUDIO + W_VISUAL
@@ -257,6 +320,19 @@ class BehaviorControllerNode(Node):
             msg = visual or audio
             return msg.valence, msg.arousal
         return 0.0, 0.0
+
+    def decide(self):
+        """
+        Average out scores received while in LISTEN (neutral if no face detected)
+        Return response
+        """
+        if not self.scores:
+            return NEUTRAL
+        valence, arousal = np.mean(self.scores, axis=0)
+        self.human_state = (discretize(valence), discretize(arousal))
+        self.get_logger().info('Human state: (valence={:+d}, arousal={:+d})'.format(*self.human_state))
+
+        return choose_response(self.human_state, self.pref_weights)
 
 
 def main(args=None):
