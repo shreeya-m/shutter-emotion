@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import subprocess
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -10,14 +11,13 @@ from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
 from rclpy.time import Time
 import numpy as np
-from threading import Lock
+from threading import Lock, Thread
 
 from affect_interfaces.msg import AudioScore
 
 from tf2_ros.buffer import Buffer
 from rclpy.executors import MultiThreadedExecutor
 
-import sounddevice as sd
 
 
 class AudioCNN(nn.Module):
@@ -110,15 +110,23 @@ class AudioNode(Node):
         self.arousal = 0
         self.audio_detected = False
         
-        self.stream = sd.InputStream(
-            samplerate=self.sample_rate,
-            channels=1,
-            callback=self.audio_callback
+
+        self.arecord_proc = subprocess.Popen(
+            ["arecord", "-q", "-f", "S16_LE", "-c", "1", "-r", str(self.sample_rate), "-t", "raw"],
+            stdout = subprocess.PIPE
         )
-        self.stream.start()
+        Thread(target=self.read_arecord, daemon=True).start()
         
         self.timer = self.create_timer(0.5, self.update_emotion)
         
+    def read_arecord(self):
+        chunk_samples = 1024
+        while True:
+            raw = self.arecord_proc.stdout.read(chunk_samples * 2)
+            if not raw:
+                break
+            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            self.audio_callback(samples.reshape(-1, 1), len(samples), None, None)
         
     def audio_callback(self, indata, frames, time, status):
         if status:
@@ -146,7 +154,7 @@ class AudioNode(Node):
                 
     def detect_audio(self):
         with self.buffer_lock:
-            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > 1)
+            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > .5)
             
     def predict_emotion(self):
         if self.mel_spectrogram is None:
