@@ -49,9 +49,9 @@ class VisualNode(Node):
         self.declare_parameter("model_path", default_ckpt)
         #adding biased parameters for valence and arousal because ranges differ form OMG emotion to the actual audio ranges, this is to normalize the output for preference learning.
 # prev biased params
-        self.declare_parameter("valence_bias", -0.22)
+        self.declare_parameter("valence_bias", -0.26)
         self.declare_parameter("arousal_bias", 0.08)
-        self.declare_parameter("valence_gain", 2.2)
+        self.declare_parameter("valence_gain", 2.6)
         self.declare_parameter("arousal_gain", 2.0)
         cam_topic = self.get_parameter("camera_topic").value
         out_topic = self.get_parameter("output_topic").value
