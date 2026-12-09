@@ -154,7 +154,7 @@ class AudioNode(Node):
                 
     def detect_audio(self):
         with self.buffer_lock:
-            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > .5)
+            self.audio_detected = bool(np.max(np.abs(self.audio_buffer)) > .8)
             
     def predict_emotion(self):
         if self.mel_spectrogram is None:
