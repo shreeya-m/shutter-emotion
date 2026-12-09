@@ -17,7 +17,7 @@ from facenet_pytorch import MTCNN
 from PIL import Image as PILImage
 
 class ResNet50OMGVisualVA(nn.Module):
-    def __init__(self, dropout=0.45):
+    def __init__(self, dropout=0.3): #will need to change this soon after retraining
         super().__init__()
         self.backbone = models.resnet50(weights=None)
         in_features = self.backbone.fc.in_features
@@ -32,7 +32,7 @@ class ResNet50OMGVisualVA(nn.Module):
         return self.va_head(self.backbone(x))
 
 def get_checkpoint_path():
-    return os.path.join(get_package_share_directory('shutter_emotion'), 'models', 'resnet50_omg_visual_va_polarity_balanced.pth')
+    return os.path.join(get_package_share_directory('shutter_emotion'), 'models', 'resnet50_omg_visual_va_polarity_balanced_2.pth')
 
 class VisualNode(Node):
     def __init__(self):
@@ -49,15 +49,10 @@ class VisualNode(Node):
         self.declare_parameter("model_path", default_ckpt)
         #adding biased parameters for valence and arousal because ranges differ form OMG emotion to the actual audio ranges, this is to normalize the output for preference learning.
 # prev biased params
-        # self.declare_parameter("valence_bias", -0.20)
-        # self.declare_parameter("arousal_bias", -0.42)
-        # self.declare_parameter("valence_gain", 2.2)
-        # self.declare_parameter("arousal_gain", 1.5)
-        # currently working well, might need change though
-        self.declare_parameter("valence_bias", -0.10)
-        self.declare_parameter("arousal_bias", -0.26)
-        self.declare_parameter("valence_gain", 3.6)
-        self.declare_parameter("arousal_gain", 2.8)
+        self.declare_parameter("valence_bias", -0.22)
+        self.declare_parameter("arousal_bias", 0.08)
+        self.declare_parameter("valence_gain", 2.2)
+        self.declare_parameter("arousal_gain", 2.0)
         cam_topic = self.get_parameter("camera_topic").value
         out_topic = self.get_parameter("output_topic").value
         debug_topic = self.get_parameter("debug_topic").value
@@ -70,7 +65,7 @@ class VisualNode(Node):
         self.a_gain = float(self.get_parameter("arousal_gain").value)
         print(f"checkpoint exists {os.path.exists(ckpt_path)} ({ckpt_path})")
         self.device = torch.device("cpu") #using cpu right now because cuda errored
-        self.model = ResNet50OMGVisualVA(dropout=0.45).to(self.device)
+        self.model = ResNet50OMGVisualVA(dropout=0.3).to(self.device)
         state = torch.load(ckpt_path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(state, strict=True)
         self.model.eval()
