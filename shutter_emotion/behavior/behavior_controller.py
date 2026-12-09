@@ -33,7 +33,7 @@ from behavior.servo_joint_client import ServoJointClient
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned
-DEADBAND = 0.1
+DEADBAND = 0.05
 NEUTRAL = (0,0)
 
 # interaction modes
@@ -43,7 +43,7 @@ RETURN = 'RETURN'
 FORCED = 'FORCED'
 
 LISTEN_SEC = 3.0
-SETTLE_SEC = 3.0    # ignore scores for this long after LISTEN starts (>= visual window_sec, 2.0)
+SETTLE_SEC = 2.0    # ignore scores for this long after LISTEN starts (>= visual window_sec, 2.0)
 RETURN_SEC = 3.0
 PERFORM_SEC = 5.0
 
@@ -114,10 +114,14 @@ SCARED_KEYFRAMES = np.array([
 ALERT_EXPRESSION = 'surprised'
 ALERT_BEAT_SEC = 1.1
 ALERT_KEYFRAMES = np.array([
-    [0.0, -0.25, 0.8, -0.8],
-    [0.51, -0.25, 0.8, -0.8],
-    [-0.51, -0.25, 0.8, -0.8],
-    [0.0, -0.25, 0.8, -0.8],
+    [0.0, -0.85, 0.35, -0.8],
+    [0.51, -0.85, 0.35, -0.8],
+    [-0.51, -0.85, 0.35, -0.8],
+    [0.0, -0.85, 0.35, -0.8]
+    # [0.0, -0.25, 0.8, -0.8],
+    # [0.51, -0.25, 0.8, -0.8],
+    # [-0.51, -0.25, 0.8, -0.8],
+    # [0.0, -0.25, 0.8, -0.8],
 ])
 # 7. Calm (+1,-1)
 CALM_EXPRESSION = 'happy'
@@ -131,8 +135,8 @@ CALM_KEYFRAMES = np.array([
 CONTENT_EXPRESSION = 'happy'
 CONTENT_BEAT_SEC = 1.6
 CONTENT_KEYFRAMES = np.array([
-    [0.0, -0.85, -0.58, -0.41],
-    [0.0, -0.85, -0.58, -1.06],
+    [0.0, -0.85, -0.58, -0.05],
+    [0.0, -0.85, -0.58, -0.40]
     # [-0.005, -0.23, 0.73, -0.41],
     # [-0.005, -0.23, 0.73, -1.06],
 ])
@@ -140,10 +144,14 @@ CONTENT_KEYFRAMES = np.array([
 EXCITED_EXPRESSION = 'happy2'
 EXCITED_BEAT_SEC = 1.7
 EXCITED_KEYFRAMES = np.array([
-    [0.0, -0.26, 0.47, -0.41],
-    [-0.7, -0.7, -0.7, 0.6],
-    [0.0, -0.26, 0.47, -0.41],
-    [0.7, -0.7, -0.7, 0.6],
+    [0.0, -0.85, -0.10, -0.41],
+    [-0.7, -0.7, -0.5, 0.6],
+    [0.0, -0.85, -0.10, -0.41],
+    [0.7, -0.7, -0.5, 0.6],
+    # [0.0, -0.26, 0.47, -0.41],
+    # [-0.7, -0.7, -0.7, 0.6],
+    # [0.0, -0.26, 0.47, -0.41],
+    # [0.7, -0.7, -0.7, 0.6],
 ])
 
 # (valence, arousal): (name, face expression, seconds per beat, [poses])
