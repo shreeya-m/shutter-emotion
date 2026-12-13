@@ -52,11 +52,22 @@ ros2 launch shutter_emotion interaction.launch.py
 ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}" #nudge
 ```
 
+## Build
+cd ~/ros2_ws && colcon build --packages-select shutter_emotion && source install/setup.bash
+
 ## Launch
 
 ```bash
+ros2 launch shutter_emotion demo.launch.py
+# options: weights:=pref  face_screen:=HDMI-2  camera:=false  perception:=false
+```
+
+Manual steps
+
+```bash
 # T1
-ros2 launch realsense2_camera rs_launch.py
+# ros2 launch realsense2_camera rs_launch.py
+ros2 launch realsense2_camera rs_launch.py \enable_depth:=false enable_infra1:=false enable_infra2:=false \ rgb_camera.color_profile:=640x480x30 \rgb_camera.enable_auto_exposure:=false \ rgb_camera.exposure:=330 \rgb_camera.gain:=96
 # T2
 ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
 # T3
@@ -74,33 +85,33 @@ ros2 run shutter_emotion audio
 ros2 run shutter_emotion behavior_controller --ros-args -p weights:=baseline
 
 
-# perception nodes
-ros2 launch realsense2_camera rs_launch.py
-ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
-ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=baseline legacy_mx_servos:=true
+# DRAFT: perception nodes
+# ros2 launch realsense2_camera rs_launch.py
+# ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
+# ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=baseline legacy_mx_servos:=true
 
-ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}"
-
-
-
-ros2 topic hz /camera/camera/color/image_raw   # camera is publishing
-ros2 topic echo /emotion_visual                # face_detected should be true when you're in view
-ros2 topic echo /emotion_audio                 # audio_detected: true, values change when you talk
+# ros2 topic pub --once /joint_group_controller/commands std_msgs/msg/Float64MultiArray "{data: [0.0, 0.0, 0.0, 0.001]}"
 
 
-# switch to trajectory controller
-ros2 control switch_controllers --deactivate joint_group_controller --activate follow_trajectory_controller
 
-# move to NEUTRAL_KEYFRAMES[0] over 4 s
-ros2 topic pub --once /follow_trajectory_controller/joint_trajectory trajectory_msgs/msg/JointTrajectory \
-  "{joint_names: [joint_1, joint_2, joint_3, joint_4], points: [{positions: [0.0, -1.11, -0.72, -0.2], time_from_start: {sec: 4}}]}"
+# ros2 topic hz /camera/camera/color/image_raw   # camera is publishing
+# ros2 topic echo /emotion_visual                # face_detected should be true when you're in view
+# ros2 topic echo /emotion_audio                 # audio_detected: true, values change when you talk
 
-# start Servo (switches back to joint_group_controller)
-ros2 launch shutter_servo shutter_servo.launch.py
 
-ros2 launch shutter_bringup shutter_with_face.launch.py robot_version:=2.0 legacy_mx_servos:=true face_screen:=HDMI-1
+# # switch to trajectory controller
+# ros2 control switch_controllers --deactivate joint_group_controller --activate follow_trajectory_controller
 
-ros2 run shutter_emotion behavior_controller --ros-args -p behavior:=neutral
+# # move to NEUTRAL_KEYFRAMES[0] over 4 s
+# ros2 topic pub --once /follow_trajectory_controller/joint_trajectory trajectory_msgs/msg/JointTrajectory \
+#   "{joint_names: [joint_1, joint_2, joint_3, joint_4], points: [{positions: [0.0, -1.11, -0.72, -0.2], time_from_start: {sec: 4}}]}"
+
+# # start Servo (switches back to joint_group_controller)
+# ros2 launch shutter_servo shutter_servo.launch.py
+
+# ros2 launch shutter_bringup shutter_with_face.launch.py robot_version:=2.0 legacy_mx_servos:=true face_screen:=HDMI-1
+
+# ros2 run shutter_emotion behavior_controller --ros-args -p behavior:=neutral
 
 ros2 param set /behavior_controller behavior <name>
 ```
