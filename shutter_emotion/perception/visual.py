@@ -33,6 +33,8 @@ class ResNet50OMGVisualVA(nn.Module):
 
 def get_checkpoint_path():
     return os.path.join(get_package_share_directory('shutter_emotion'), 'models', 'resnet50_omg_visual_va_polarity_balanced_2.pth')
+    # return os.path.join(get_package_share_directory('shutter_emotion'), 'models', 'resnet50_omg_visual_va_polarity_balanced_2.pth')
+
 
 class VisualNode(Node):
     def __init__(self):
@@ -58,10 +60,14 @@ class VisualNode(Node):
         # self.declare_parameter("valence_gain", 2.2)
         # self.declare_parameter("arousal_gain", 1.5)
         # currently working well, might need change though
-        self.declare_parameter("valence_bias", -0.10)
-        self.declare_parameter("arousal_bias", -0.26)
-        self.declare_parameter("valence_gain", 3.8)
-        self.declare_parameter("arousal_gain", 2.8)
+        # self.declare_parameter("valence_bias", -0.20)
+        # self.declare_parameter("arousal_bias", -0.15)
+        # self.declare_parameter("valence_gain", 3.8)
+        # self.declare_parameter("arousal_gain", 2.0)
+        self.declare_parameter("valence_bias", -0.20)
+        self.declare_parameter("arousal_bias", 0.08)
+        self.declare_parameter("valence_gain", 2.2)
+        self.declare_parameter("arousal_gain", 2.0)
         cam_topic = self.get_parameter("camera_topic").value
         out_topic = self.get_parameter("output_topic").value
         debug_topic = self.get_parameter("debug_topic").value
