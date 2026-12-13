@@ -25,7 +25,7 @@ def generate_launch_description():
     weights_arg = DeclareLaunchArgument(
         'weights',
         default_value='baseline',
-        description='Which config/<name>_weights.json the behavior controller loads (baseline or pref)'
+        description='Which config/<name>_weights.json the behavior controller loads (baseline or <participant>_pref)'
     )
 
     fake_affect_arg = DeclareLaunchArgument(

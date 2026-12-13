@@ -29,6 +29,7 @@ setup(
             'visual = perception.visual:main',
             'audio = perception.audio:main',
             'webcam_pub = perception.webcam_pub:main',
+            'calibration = behavior.calibration:main',
         ],
     },
 )

@@ -43,7 +43,7 @@ def include(package, launch_file, args=None, condition=None):
 def generate_launch_description():
     args = [
         DeclareLaunchArgument('weights', default_value='baseline',
-                              description='config/<name>_weights.json for behavior_controller'),
+                              description='config/<name>_weights.json for behavior_controller (baseline or <participant>_pref)'),
         DeclareLaunchArgument('face_screen', default_value='HDMI-1',
                               description="Display that shows Shutter's face"),
         DeclareLaunchArgument('camera', default_value='true',
