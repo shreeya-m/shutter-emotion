@@ -54,9 +54,9 @@ class VisualNode(Node):
         # self.declare_parameter("valence_gain", 2.2)
         # self.declare_parameter("arousal_gain", 1.5)
         # currently working well, might need change though
-        self.declare_parameter("valence_bias", -0.10)
+        self.declare_parameter("valence_bias", -0.15)
         self.declare_parameter("arousal_bias", -0.26)
-        self.declare_parameter("valence_gain", 3.6)
+        self.declare_parameter("valence_gain", 3.8)
         self.declare_parameter("arousal_gain", 2.8)
         cam_topic = self.get_parameter("camera_topic").value
         out_topic = self.get_parameter("output_topic").value

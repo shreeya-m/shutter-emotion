@@ -49,8 +49,8 @@ PERFORM_SEC = 5.0
 
 # how heavily to weigh audio versus visual input when both are detected
 # Final performance accuracies of each node's model should influence this
-W_AUDIO = 0.10
-W_VISUAL = 0.90
+W_AUDIO = 0.40
+W_VISUAL = 0.60
 
 # Based on Uma's findings that the audio's arousal score is more accurate.
 # W_AUDIO_VALENCE = None  # TODO: tune this weight
