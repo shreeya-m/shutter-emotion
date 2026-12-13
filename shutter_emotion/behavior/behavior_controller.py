@@ -33,7 +33,7 @@ from behavior.servo_joint_client import ServoJointClient
 
 # global constants -------------------------------------------
 RATE_HZ = 20.0  # to be tuned
-DEADBAND = 0.05
+DEADBAND = 0.03
 NEUTRAL = (0,0)
 
 # interaction modes
