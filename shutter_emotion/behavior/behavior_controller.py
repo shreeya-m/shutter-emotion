@@ -52,6 +52,19 @@ PERFORM_SEC = 5.0
 W_AUDIO = 0.40
 W_VISUAL = 0.60
 
+# dictionary of human state
+HUMAN_STATES = {
+    (0, 0): 'neutral',
+    (0, -1): 'sleepy',
+    (-1, -1): 'depressed',
+    (-1, 0): 'sad',
+    (-1, 1): 'scared',
+    (0, 1): 'alert',
+    (1, -1): 'calm',
+    (1, 0): 'content',
+    (1, 1): 'excited',
+}
+
 # Based on Uma's findings that the audio's arousal score is more accurate.
 # W_AUDIO_VALENCE = None  # TODO: tune this weight
 # W_AUDIO_AROUSAL = None  # TODO: tune this weight
@@ -341,6 +354,7 @@ class BehaviorControllerNode(Node):
         valence, arousal = np.mean(self.scores, axis=0)
         self.human_state = (discretize(valence), discretize(arousal))
         self.get_logger().info('Human state: (valence={:+d}, arousal={:+d})'.format(*self.human_state))
+        self.get_logger().info(f'PERCEIVE: {HUMAN_STATES[self.human_state]}')
 
         return choose_response(self.human_state, self.pref_weights)
 

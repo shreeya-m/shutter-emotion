@@ -69,7 +69,7 @@ Manual steps
 # ros2 launch realsense2_camera rs_launch.py
 ros2 launch realsense2_camera rs_launch.py \enable_depth:=false enable_infra1:=false enable_infra2:=false \ rgb_camera.color_profile:=640x480x30 \rgb_camera.enable_auto_exposure:=false \ rgb_camera.exposure:=330 \rgb_camera.gain:=96
 # T2
-ros2 run shutter_face_ros simple_face --ros-args -p face_screen:=HDMI-1
+ros2 run shutter_face_ros simple_face --ros-args -p face_screfen:=HDMI-1
 # T3
 ros2 launch shutter_hardware_interface shutter_control.launch.py hardware:=real legacy_mx_servos:=true startup_pose:=false
 # T4

@@ -5,8 +5,10 @@ Before demo, we use pairwise comparison querying to fit the model's weights
 according to a certain preference, encoded in a reward function. The weights
 are saved per participant as `config/<participant>_pref_weights.json`
 
-Usage (behavior_controller must be running):
+Usage:
+- Start a behavior_controller node
     ros2 run shutter_emotion calibration <participant>
+- Stop the behavior controller node and start a new one:
     ros2 launch shutter_emotion demo.launch.py weights:=<participant>_pref
 """
 
