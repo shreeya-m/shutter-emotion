@@ -1,14 +1,27 @@
 # shutter-emotion
-Project repository for BIM 4590/5590. Project focuses on emotional attunement of shutter with models for visual and auditory using valence scores, and preference learning to showcase how the robot learns what type of action the person prefer based on their emotion. 
+Welcome to the shutter-emotion repository, a Shutter implementation of emotional attunement for Yale's BIM 4590/5590 course. The project showcases a system with pre-trained, fine-tuned models for multimodal (visual and auditory) affect scoring and preference-based behavior control.
 
-## Audio Input
-A message is published on the emotion_audio topic every 0.5 s.
+## Visual Perception
+A `VisualScore` message is published on the `emotion_visual` topic every __s, smoothed by averaging scores over the past 2 seconds.
+## Audio Perception
+A `AudioScore` message is published on the `emotion_audio` topic every 0.5 s, smoothed by averaging scores over the past 3 seconds.
+## Behavior Control
+The node subscribes to both perception nodes' topics, fuses the scores with a weighted average, and chooses a behavior to perform based on the policy currently being run (baseline weights or preference-learned weights from calibration). 
 
-## Visual Input
+## Build
+Build the workspace:
+```
+cd ~/ros2_ws && colcon build --packages-select shutter_emotion && source install/setup.bash
+```
 
-## Pipeline
-- **calibration**: `ros2 run shutter_emotion calibration usk`
-- `colcon build`
-- **demo**:
-    - With baseline weights: `ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=baseline`
-    - With learned weights: `ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=usk`
+## Run
+Run the interaction with:
+```
+ros2 launch shutter_emotion demo.launch.py    # optional args: weights:=baseline||<participant_name>  face_screen:=HDMI-2  camera:=false  perception:=false
+```
+- With baseline weights (mirroring): `ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=baseline`
+- With learned weights: `ros2 launch shutter_emotion interaction.launch.py hardware:=real fake_affect:=false weights:=<participant_name>`
+To run a calibration phase (optional), open another terminal:
+```
+ros2 run shutter_emotion calibration <participant_name>
+```
