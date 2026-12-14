@@ -33,7 +33,7 @@ ros2 run shutter_emotion calibration <participant_name>
   - the `.pth` files in models using Resnet-50 for both models
   - the google colab file for visual training
 - Katie implemented everything surrounding behavior control:
-  - the `behavior_controller.py` node
+  - the `behavior_controller.py` node computes a fused and discretized score, chooses a response, and programs the control loop
   - the `calibration.py` script to run query-based calibration
   - the `fake_affect.py` script for testing and use in calibration
   - the `preference.py` to run preference learning and compute the reward function to be used in `behavior_controller:decide`
