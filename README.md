@@ -28,7 +28,7 @@ ros2 run shutter_emotion calibration <participant_name>
 ## Statement of Contributions
 - Uma
 - Shreeya
-- Katie (@katiehur5) implemented everything surrounding behavior control:
+- Katie implemented everything surrounding behavior control:
   - the `behavior_controller.py` node
   - the `calibration.py` script to run query-based calibration
   - the `fake_affect.py` script for testing and use in calibration
