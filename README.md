@@ -27,7 +27,11 @@ ros2 run shutter_emotion calibration <participant_name>
 ```
 ## Statement of Contributions
 - Uma
-- Shreeya
+- Shreeya implementing everything surrounding the visual node:
+  - the `visual.py` node
+  - the `webcam_pub.py` script to run simulation testing
+  - the `.pth` files in models using Resnet-50 for both models
+  - the google colab file for visual training
 - Katie implemented everything surrounding behavior control:
   - the `behavior_controller.py` node
   - the `calibration.py` script to run query-based calibration
