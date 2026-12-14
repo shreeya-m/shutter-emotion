@@ -28,7 +28,7 @@ ros2 run shutter_emotion calibration <participant_name>
 ## Statement of Contributions
 - Uma
 - Shreeya implementing everything surrounding the visual node:
-  - the `visual.py` node
+  - the `visual.py` node to run the visual pipeline from camera input to outputting the [valence, arousal, face_detected] scores
   - the `webcam_pub.py` script to run simulation testing
   - the `.pth` files in models using Resnet-50 for both models
   - the google colab file for visual training
