@@ -26,8 +26,11 @@ To run a calibration phase (optional), open another terminal:
 ros2 run shutter_emotion calibration <participant_name>
 ```
 ## Statement of Contributions
-- Uma
-- Shreeya implementing everything surrounding the visual node:
+- Uma implemented everything surrounding the audio node:
+  - the `audio.py` node to run the audio pipeline from the laptop's microphone input to outputting the [valence, arousal, audio_detected] scores
+  - the `.pth` model built on a CNN
+  - the jupyter notebook file used for training the audio model
+- Shreeya implemented everything surrounding the visual node:
   - the `visual.py` node to run the visual pipeline from camera input to outputting the [valence, arousal, face_detected] scores
   - the `webcam_pub.py` script to run simulation testing
   - the `.pth` files in models using Resnet-50 for both models
