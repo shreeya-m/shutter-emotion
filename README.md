@@ -1,4 +1,6 @@
 # shutter-emotion
+Link to the repository: https://github.com/shreeya-m/shutter-emotion 
+
 Welcome to the shutter-emotion repository, a Shutter implementation of emotional attunement for Yale's BIM 4590/5590 course. The project showcases a system with pre-trained, fine-tuned models for multimodal (visual and auditory) affect scoring and preference-based behavior control.
 
 ## Visual Perception
